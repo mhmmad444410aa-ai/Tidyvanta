@@ -1,0 +1,1046 @@
+[
+  {
+    "id": 1,
+    "theme": "drawer",
+    "w": 4,
+    "h": 3,
+    "zones": [
+      "....",
+      "....",
+      "...."
+    ],
+    "items": [
+      {
+        "kind": "spoon",
+        "w": 2,
+        "h": 2,
+        "zone": ".",
+        "color": 0
+      },
+      {
+        "kind": "fork",
+        "w": 1,
+        "h": 2,
+        "zone": ".",
+        "color": 1
+      },
+      {
+        "kind": "knife",
+        "w": 1,
+        "h": 2,
+        "zone": ".",
+        "color": 2
+      },
+      {
+        "kind": "whisk",
+        "w": 2,
+        "h": 1,
+        "zone": ".",
+        "color": 3
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 2,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 1,
+        "x": 0,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 2,
+        "x": 2,
+        "y": 2,
+        "rot": true
+      },
+      {
+        "id": 3,
+        "x": 1,
+        "y": 0,
+        "rot": true
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "theme": "drawer",
+    "w": 4,
+    "h": 3,
+    "zones": [
+      "AABB",
+      "AABB",
+      "AABB"
+    ],
+    "items": [
+      {
+        "kind": "spoon",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 0
+      },
+      {
+        "kind": "fork",
+        "w": 1,
+        "h": 1,
+        "zone": "A",
+        "color": 1
+      },
+      {
+        "kind": "knife",
+        "w": 2,
+        "h": 2,
+        "zone": "B",
+        "color": 2
+      },
+      {
+        "kind": "whisk",
+        "w": 1,
+        "h": 2,
+        "zone": "A",
+        "color": 3
+      },
+      {
+        "kind": "bowl",
+        "w": 1,
+        "h": 1,
+        "zone": "A",
+        "color": 4
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 3,
+        "y": 2,
+        "rot": false
+      },
+      {
+        "id": 1,
+        "x": 0,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 2,
+        "x": 2,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 3,
+        "x": 1,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 4,
+        "x": 1,
+        "y": 2,
+        "rot": false
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "theme": "drawer",
+    "w": 5,
+    "h": 4,
+    "zones": [
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ],
+    "items": [
+      {
+        "kind": "spoon",
+        "w": 2,
+        "h": 1,
+        "zone": ".",
+        "color": 0
+      },
+      {
+        "kind": "fork",
+        "w": 2,
+        "h": 1,
+        "zone": ".",
+        "color": 1
+      },
+      {
+        "kind": "knife",
+        "w": 1,
+        "h": 1,
+        "zone": ".",
+        "color": 2
+      },
+      {
+        "kind": "whisk",
+        "w": 1,
+        "h": 1,
+        "zone": ".",
+        "color": 3
+      },
+      {
+        "kind": "bowl",
+        "w": 1,
+        "h": 2,
+        "zone": ".",
+        "color": 4
+      },
+      {
+        "kind": "cup",
+        "w": 1,
+        "h": 1,
+        "zone": ".",
+        "color": 5
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 2,
+        "y": 3,
+        "rot": false
+      },
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 2,
+        "x": 0,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 3,
+        "x": 2,
+        "y": 2,
+        "rot": false
+      },
+      {
+        "id": 4,
+        "x": 0,
+        "y": 2,
+        "rot": true
+      },
+      {
+        "id": 5,
+        "x": 1,
+        "y": 3,
+        "rot": false
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "theme": "drawer",
+    "w": 5,
+    "h": 4,
+    "zones": [
+      "AABBB",
+      "AABBB",
+      "AABBB",
+      "AABBB"
+    ],
+    "items": [
+      {
+        "kind": "spoon",
+        "w": 1,
+        "h": 2,
+        "zone": "A",
+        "color": 0
+      },
+      {
+        "kind": "fork",
+        "w": 1,
+        "h": 1,
+        "zone": "A",
+        "color": 1
+      },
+      {
+        "kind": "knife",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 2
+      },
+      {
+        "kind": "whisk",
+        "w": 1,
+        "h": 2,
+        "zone": "B",
+        "color": 3
+      },
+      {
+        "kind": "bowl",
+        "w": 2,
+        "h": 1,
+        "zone": "B",
+        "color": 4
+      },
+      {
+        "kind": "cup",
+        "w": 2,
+        "h": 1,
+        "zone": "A",
+        "color": 5
+      },
+      {
+        "kind": "spoon",
+        "w": 1,
+        "h": 2,
+        "zone": "B",
+        "color": 0
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 0,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 1,
+        "x": 1,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 2,
+        "x": 3,
+        "y": 2,
+        "rot": false
+      },
+      {
+        "id": 3,
+        "x": 3,
+        "y": 3,
+        "rot": true
+      },
+      {
+        "id": 4,
+        "x": 2,
+        "y": 1,
+        "rot": true
+      },
+      {
+        "id": 5,
+        "x": 1,
+        "y": 2,
+        "rot": true
+      },
+      {
+        "id": 6,
+        "x": 4,
+        "y": 0,
+        "rot": false
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "theme": "fridge",
+    "w": 4,
+    "h": 3,
+    "zones": [
+      "....",
+      "....",
+      "...."
+    ],
+    "items": [
+      {
+        "kind": "juice",
+        "w": 1,
+        "h": 2,
+        "zone": ".",
+        "color": 0
+      },
+      {
+        "kind": "milk",
+        "w": 1,
+        "h": 2,
+        "zone": ".",
+        "color": 1
+      },
+      {
+        "kind": "jar",
+        "w": 2,
+        "h": 1,
+        "zone": ".",
+        "color": 2
+      },
+      {
+        "kind": "fruit",
+        "w": 2,
+        "h": 1,
+        "zone": ".",
+        "color": 3
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 1,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 1,
+        "x": 1,
+        "y": 2,
+        "rot": true
+      },
+      {
+        "id": 2,
+        "x": 2,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 3,
+        "x": 3,
+        "y": 1,
+        "rot": true
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "theme": "fridge",
+    "w": 4,
+    "h": 3,
+    "zones": [
+      "AABB",
+      "AABB",
+      "AABB"
+    ],
+    "items": [
+      {
+        "kind": "juice",
+        "w": 1,
+        "h": 2,
+        "zone": "A",
+        "color": 0
+      },
+      {
+        "kind": "milk",
+        "w": 1,
+        "h": 2,
+        "zone": "B",
+        "color": 1
+      },
+      {
+        "kind": "jar",
+        "w": 2,
+        "h": 1,
+        "zone": "B",
+        "color": 2
+      },
+      {
+        "kind": "fruit",
+        "w": 1,
+        "h": 1,
+        "zone": "A",
+        "color": 3
+      },
+      {
+        "kind": "cheese",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 4
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 0,
+        "y": 0,
+        "rot": true
+      },
+      {
+        "id": 1,
+        "x": 3,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 2,
+        "x": 2,
+        "y": 0,
+        "rot": true
+      },
+      {
+        "id": 3,
+        "x": 0,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 4,
+        "x": 2,
+        "y": 2,
+        "rot": false
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "theme": "fridge",
+    "w": 5,
+    "h": 4,
+    "zones": [
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ],
+    "items": [
+      {
+        "kind": "juice",
+        "w": 1,
+        "h": 2,
+        "zone": ".",
+        "color": 0
+      },
+      {
+        "kind": "milk",
+        "w": 2,
+        "h": 2,
+        "zone": ".",
+        "color": 1
+      },
+      {
+        "kind": "jar",
+        "w": 1,
+        "h": 2,
+        "zone": ".",
+        "color": 2
+      },
+      {
+        "kind": "fruit",
+        "w": 1,
+        "h": 1,
+        "zone": ".",
+        "color": 3
+      },
+      {
+        "kind": "cheese",
+        "w": 1,
+        "h": 2,
+        "zone": ".",
+        "color": 4
+      },
+      {
+        "kind": "box",
+        "w": 1,
+        "h": 1,
+        "zone": ".",
+        "color": 5
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 0,
+        "y": 1,
+        "rot": true
+      },
+      {
+        "id": 1,
+        "x": 2,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 2,
+        "x": 2,
+        "y": 2,
+        "rot": false
+      },
+      {
+        "id": 3,
+        "x": 4,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 4,
+        "x": 3,
+        "y": 2,
+        "rot": false
+      },
+      {
+        "id": 5,
+        "x": 0,
+        "y": 3,
+        "rot": false
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "theme": "fridge",
+    "w": 5,
+    "h": 4,
+    "zones": [
+      "AABBB",
+      "AABBB",
+      "AABBB",
+      "AABBB"
+    ],
+    "items": [
+      {
+        "kind": "juice",
+        "w": 2,
+        "h": 2,
+        "zone": "B",
+        "color": 0
+      },
+      {
+        "kind": "milk",
+        "w": 2,
+        "h": 1,
+        "zone": "B",
+        "color": 1
+      },
+      {
+        "kind": "jar",
+        "w": 2,
+        "h": 1,
+        "zone": "A",
+        "color": 2
+      },
+      {
+        "kind": "fruit",
+        "w": 1,
+        "h": 2,
+        "zone": "A",
+        "color": 3
+      },
+      {
+        "kind": "cheese",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 4
+      },
+      {
+        "kind": "box",
+        "w": 1,
+        "h": 2,
+        "zone": "A",
+        "color": 5
+      },
+      {
+        "kind": "juice",
+        "w": 1,
+        "h": 2,
+        "zone": "B",
+        "color": 0
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 2,
+        "y": 2,
+        "rot": false
+      },
+      {
+        "id": 1,
+        "x": 3,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 2,
+        "x": 1,
+        "y": 0,
+        "rot": true
+      },
+      {
+        "id": 3,
+        "x": 0,
+        "y": 2,
+        "rot": true
+      },
+      {
+        "id": 4,
+        "x": 4,
+        "y": 3,
+        "rot": false
+      },
+      {
+        "id": 5,
+        "x": 0,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 6,
+        "x": 2,
+        "y": 1,
+        "rot": true
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "theme": "closet",
+    "w": 4,
+    "h": 3,
+    "zones": [
+      "....",
+      "....",
+      "...."
+    ],
+    "items": [
+      {
+        "kind": "shirt",
+        "w": 2,
+        "h": 1,
+        "zone": ".",
+        "color": 0
+      },
+      {
+        "kind": "towel",
+        "w": 2,
+        "h": 1,
+        "zone": ".",
+        "color": 1
+      },
+      {
+        "kind": "shoe",
+        "w": 1,
+        "h": 2,
+        "zone": ".",
+        "color": 2
+      },
+      {
+        "kind": "hat",
+        "w": 1,
+        "h": 1,
+        "zone": ".",
+        "color": 3
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 0,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 1,
+        "x": 2,
+        "y": 1,
+        "rot": true
+      },
+      {
+        "id": 2,
+        "x": 0,
+        "y": 0,
+        "rot": true
+      },
+      {
+        "id": 3,
+        "x": 3,
+        "y": 1,
+        "rot": false
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "theme": "closet",
+    "w": 4,
+    "h": 3,
+    "zones": [
+      "AABB",
+      "AABB",
+      "AABB"
+    ],
+    "items": [
+      {
+        "kind": "shirt",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 0
+      },
+      {
+        "kind": "towel",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 1
+      },
+      {
+        "kind": "shoe",
+        "w": 1,
+        "h": 1,
+        "zone": "A",
+        "color": 2
+      },
+      {
+        "kind": "hat",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 3
+      },
+      {
+        "kind": "bag",
+        "w": 1,
+        "h": 1,
+        "zone": "A",
+        "color": 4
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 2,
+        "y": 2,
+        "rot": false
+      },
+      {
+        "id": 1,
+        "x": 3,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 2,
+        "x": 1,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 3,
+        "x": 2,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 4,
+        "x": 0,
+        "y": 2,
+        "rot": false
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "theme": "closet",
+    "w": 5,
+    "h": 4,
+    "zones": [
+      ".....",
+      ".....",
+      ".....",
+      "....."
+    ],
+    "items": [
+      {
+        "kind": "shirt",
+        "w": 2,
+        "h": 1,
+        "zone": ".",
+        "color": 0
+      },
+      {
+        "kind": "towel",
+        "w": 2,
+        "h": 1,
+        "zone": ".",
+        "color": 1
+      },
+      {
+        "kind": "shoe",
+        "w": 1,
+        "h": 1,
+        "zone": ".",
+        "color": 2
+      },
+      {
+        "kind": "hat",
+        "w": 1,
+        "h": 1,
+        "zone": ".",
+        "color": 3
+      },
+      {
+        "kind": "bag",
+        "w": 1,
+        "h": 1,
+        "zone": ".",
+        "color": 4
+      },
+      {
+        "kind": "box",
+        "w": 1,
+        "h": 1,
+        "zone": ".",
+        "color": 5
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 1,
+        "y": 1,
+        "rot": true
+      },
+      {
+        "id": 1,
+        "x": 3,
+        "y": 2,
+        "rot": true
+      },
+      {
+        "id": 2,
+        "x": 4,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 3,
+        "x": 4,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 4,
+        "x": 3,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 5,
+        "x": 3,
+        "y": 0,
+        "rot": false
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "theme": "closet",
+    "w": 5,
+    "h": 4,
+    "zones": [
+      "AABBB",
+      "AABBB",
+      "AABBB",
+      "AABBB"
+    ],
+    "items": [
+      {
+        "kind": "shirt",
+        "w": 1,
+        "h": 2,
+        "zone": "B",
+        "color": 0
+      },
+      {
+        "kind": "towel",
+        "w": 2,
+        "h": 2,
+        "zone": "B",
+        "color": 1
+      },
+      {
+        "kind": "shoe",
+        "w": 2,
+        "h": 1,
+        "zone": "A",
+        "color": 2
+      },
+      {
+        "kind": "hat",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 3
+      },
+      {
+        "kind": "bag",
+        "w": 1,
+        "h": 1,
+        "zone": "A",
+        "color": 4
+      },
+      {
+        "kind": "box",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 5
+      },
+      {
+        "kind": "shirt",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 0
+      }
+    ],
+    "solution": [
+      {
+        "id": 0,
+        "x": 2,
+        "y": 1,
+        "rot": true
+      },
+      {
+        "id": 1,
+        "x": 2,
+        "y": 2,
+        "rot": false
+      },
+      {
+        "id": 2,
+        "x": 0,
+        "y": 1,
+        "rot": true
+      },
+      {
+        "id": 3,
+        "x": 4,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 4,
+        "x": 1,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 5,
+        "x": 2,
+        "y": 0,
+        "rot": false
+      },
+      {
+        "id": 6,
+        "x": 4,
+        "y": 3,
+        "rot": false
+      }
+    ]
+  }
+]

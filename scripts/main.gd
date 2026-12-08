@@ -1,0 +1,524 @@
+extends Node3D
+const Board = preload("res://scripts/board.gd")
+const SAVE = "user://progress.json"
+const PALETTE = [Color("eb9b79"),Color("80b9ad"),Color("f0cd78"),Color("9c9bc8"),Color("83a8d1"),Color("e7b2bd")]
+const LANG = {
+"en":["Organize 3D","Choose a room","Drawer","Fridge","Closet","Level","Select an item, then drag it onto the board.","Rotate","Return","Reset","Home","Beautifully organized!","Next","Placed","Challenge code","Language","Sound","Hint","Placement blocked","Select or drag an item","Daily challenge","Copy code","Copied","Replay","Tap a placed item to move it","Back"],
+"ar":["ترتيب ثلاثي الأبعاد","اختر المساحة","الأدراج","الثلاجة","الخزانة","المرحلة","اختر قطعة ثم اسحبها إلى اللوحة.","تدوير","إرجاع","إعادة","الرئيسية","ترتيب رائع!","التالي","القطع","رمز التحدي","اللغة","الصوت","تلميح","المكان غير مناسب","اختر قطعة أو اسحبها","تحدي اليوم","نسخ الرمز","تم النسخ","إعادة اللعب","المس قطعة موضوعة لتحريكها","رجوع"],
+"pt_BR":["Organize 3D","Escolha um ambiente","Gaveta","Geladeira","Armário","Fase","Escolha uma peça e arraste para o tabuleiro.","Girar","Retirar","Reiniciar","Início","Tudo organizado!","Próximo","Peças","Código do desafio","Idioma","Som","Dica","Posição bloqueada","Escolha uma peça","Desafio diário","Copiar código","Copiado","Jogar novamente","Toque numa peça para movê-la","Voltar"],
+"ru":["Порядок 3D","Выберите комнату","Ящик","Холодильник","Шкаф","Уровень","Выберите предмет и перетащите на поле.","Поворот","Убрать","Сброс","Главная","Отличный порядок!","Далее","Предметы","Код задания","Язык","Звук","Подсказка","Место занято","Выберите предмет","Задание дня","Копировать код","Скопировано","Повтор","Нажмите на предмет, чтобы переместить","Назад"],
+"tr":["Düzenleme 3D","Alan seç","Çekmece","Buzdolabı","Dolap","Seviye","Bir parça seç ve alana sürükle.","Döndür","Kaldır","Sıfırla","Ana menü","Harika düzen!","Sonraki","Parçalar","Görev kodu","Dil","Ses","İpucu","Yer uygun değil","Bir parça seç","Günlük görev","Kodu kopyala","Kopyalandı","Tekrar oyna","Taşımak için parçaya dokun","Geri"]}
+var levels: Array = []
+var level_index := 0
+var board: Board
+var selected := -1
+var rotated := false
+var dragging := false
+var world: Node3D
+var cam: Camera3D
+var ui: Control
+var status: Label
+var inventory: HBoxContainer
+var progress: Label
+var hint_node: Node3D
+var preview: Node3D
+var pieces: Dictionary = {}
+var mode := "home"
+var locale := "en"
+var sound_enabled := true
+var completed: Array = []
+var audio: AudioStreamPlayer
+var actions: Array = []
+var moves := 0
+
+func _ready() -> void:
+	var file := FileAccess.open("res://data/levels.json", FileAccess.READ)
+	if file == null:
+		push_error("Missing puzzle data")
+		return
+	levels = JSON.parse_string(file.get_as_text())
+	load_progress()
+	var env := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color("dedfce")
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("fff3db")
+	environment.ambient_light_energy = 0.65
+	env.environment = environment
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55,-30,0)
+	sun.light_energy = 1.1
+	sun.shadow_enabled = true
+	add_child(sun)
+	cam = Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = 12.8
+	cam.position = Vector3(2.4,10,9)
+	add_child(cam)
+	cam.look_at(Vector3.ZERO)
+	cam.make_current()
+	world = Node3D.new()
+	add_child(world)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	ui = Control.new()
+	layer.add_child(ui)
+	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var theme_ui := Theme.new()
+	theme_ui.default_font_size = 27
+	ui.theme = theme_ui
+	audio = AudioStreamPlayer.new()
+	audio.stream = create_click()
+	audio.volume_db = -12
+	add_child(audio)
+	show_home()
+
+func create_click() -> AudioStreamWAV:
+	var sample := AudioStreamWAV.new()
+	sample.format = AudioStreamWAV.FORMAT_16_BITS
+	sample.mix_rate = 22050
+	var bytes := PackedByteArray()
+	bytes.resize(2204)
+	for i in range(1102):
+		var seconds := float(i)/22050.0
+		var value := int(10000.0 * exp(-seconds*95.0) * sin(TAU*550.0*seconds))
+		bytes.encode_s16(i*2,value)
+	sample.data = bytes
+	return sample
+
+func t(i: int) -> String:
+	return LANG[locale][i]
+
+func load_progress() -> void:
+	if not FileAccess.file_exists(SAVE):
+		return
+	var f := FileAccess.open(SAVE,FileAccess.READ)
+	var data = JSON.parse_string(f.get_as_text())
+	if data is Dictionary:
+		var lang = data.get("locale","en")
+		if LANG.has(lang): locale = lang
+		completed = data.get("completed",[])
+		sound_enabled = data.get("sound",true)
+
+func save_progress() -> void:
+	var f := FileAccess.open(SAVE,FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"locale":locale,"completed":completed,"sound":sound_enabled}))
+
+func clear_ui() -> void:
+	for child in ui.get_children():
+		ui.remove_child(child)
+		child.queue_free()
+	ui.layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" else Control.LAYOUT_DIRECTION_LTR
+
+func clear_world() -> void:
+	for child in world.get_children():
+		world.remove_child(child)
+		child.queue_free()
+	pieces.clear()
+	hint_node = null
+	preview = null
+
+func style(bg: Color, radius: int = 20) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = 18
+	s.content_margin_right = 18
+	s.content_margin_top = 12
+	s.content_margin_bottom = 12
+	return s
+
+func panel(rect: Rect2) -> VBoxContainer:
+	var p := PanelContainer.new()
+	p.position = rect.position
+	p.size = rect.size
+	p.add_theme_stylebox_override("panel",style(Color("f9f6ee")))
+	ui.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation",10)
+	p.add_child(v)
+	return v
+
+func label(parent: Control, value: String, font_size: int=26) -> Label:
+	var l := Label.new()
+	l.text = value
+	l.add_theme_font_size_override("font_size",font_size)
+	l.add_theme_color_override("font_color",Color("244b47"))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(l)
+	return l
+
+func button(parent: Control, value: String, callback: Callable, height: int=58) -> Button:
+	var b := Button.new()
+	b.text = value
+	b.custom_minimum_size.y = height
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size",25)
+	b.add_theme_stylebox_override("normal",style(Color("28645e"),15))
+	b.add_theme_stylebox_override("hover",style(Color("397e75"),15))
+	b.add_theme_stylebox_override("pressed",style(Color("194b47"),15))
+	b.add_theme_stylebox_override("disabled",style(Color("b5c3bd"),15))
+	b.pressed.connect(callback)
+	parent.add_child(b)
+	return b
+
+func row(parent: Control) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation",8)
+	parent.add_child(r)
+	return r
+
+func show_home() -> void:
+	mode = "home"
+	clear_world()
+	clear_ui()
+	var p := panel(Rect2(22,28,676,0))
+	label(p,"TIDYVANTA",52)
+	label(p,t(0),30)
+	label(p,t(1),26)
+	for i in range(3):
+		var idx := i*4
+		button(p,t(i+2),func(): show_levels(idx),78)
+	button(p,t(20),daily,65)
+	var r := row(p)
+	button(r,t(15),show_language)
+	button(r,t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound)
+	label(p,"%d / 12" % completed.size(),24)
+	box(world,Vector3(0,-0.2,2.6),Vector3(5.1,0.3,3.1),Color("a97b56"))
+	for i in range(5):
+		model(world,{"kind":["cup","jar","shirt","shoe","box"][i],"color":i},Vector2i(1,1),Vector3(-2+i,0.1,2.5))
+
+func daily() -> void:
+	var day := Time.get_date_dict_from_system()
+	start_level((int(day.year)*372+int(day.month)*31+int(day.day))%levels.size())
+
+func toggle_sound() -> void:
+	sound_enabled = not sound_enabled
+	save_progress()
+	show_home()
+
+func show_language() -> void:
+	clear_ui()
+	var p := panel(Rect2(45,165,630,0))
+	label(p,t(15),38)
+	for lang in LANG:
+		var code: String = lang
+		button(p,{"en":"English","ar":"العربية","pt_BR":"Português","ru":"Русский","tr":"Türkçe"}[lang],func(): choose_language(code),75)
+	button(p,t(25),show_home)
+
+func choose_language(code: String) -> void:
+	locale = code
+	save_progress()
+	show_home()
+
+func show_levels(start: int) -> void:
+	mode = "home"
+	clear_ui()
+	var p := panel(Rect2(30,100,660,0))
+	label(p,t(2+int(start/4)),38)
+	for i in range(start,start+4):
+		var idx := i
+		button(p,t(5)+" %02d" % (i+1)+("  ✓" if completed.has(i+1) else ""),func(): start_level(idx),88)
+	button(p,t(10),show_home)
+
+func start_level(idx: int) -> void:
+	level_index = idx
+	mode = "play"
+	selected = -1
+	rotated = false
+	dragging = false
+	moves = 0
+	actions.clear()
+	clear_world()
+	clear_ui()
+	board = Board.new(levels[idx])
+	build_world()
+	var p := panel(Rect2(18,22,684,0))
+	var r := row(p)
+	button(r,t(10),show_home)
+	button(r,t(9),func(): start_level(level_index))
+	label(p,t(5)+" %02d / 12" % (idx+1),35)
+	progress = label(p,"",24)
+	var bottom := panel(Rect2(18,925,684,0))
+	status = label(bottom,t(6),25)
+	inventory = row(bottom)
+	var commands := row(bottom)
+	button(commands,t(7),rotate_selected)
+	button(commands,t(8),return_selected)
+	button(commands,t(17),show_hint)
+	label(bottom,t(24),20)
+	refresh_inventory()
+
+func board_origin() -> Vector3:
+	return Vector3(-float(board.level.w)*0.5,0,-float(board.level.h)*0.5)
+
+func build_world() -> void:
+	var w := float(board.level.w)
+	var h := float(board.level.h)
+	var theme_name: String = board.level.theme
+	var frame_color: Color = {"drawer":Color("a77e56"),"fridge":Color("82aeb6"),"closet":Color("c89f7a")}[theme_name]
+	box(world,Vector3(0,-0.42,0),Vector3(w+1.25,0.6,h+1.25),frame_color.darkened(0.12))
+	box(world,Vector3(0,-0.16,0),Vector3(w+0.45,0.28,h+0.45),frame_color)
+	for y in range(int(h)):
+		for x in range(int(w)):
+			var zone: String = board.level.zones[y][x]
+			var color: Color = Color("e9dfc6") if zone=="." else (Color("d2e7dc") if zone=="A" else Color("efd9cc"))
+			box(world,board_origin()+Vector3(x+0.5,-0.01,y+0.5),Vector3(0.96,0.08,0.96),color)
+	for z in [-h/2-0.12,h/2+0.12]:
+		box(world,Vector3(0,0.17,z),Vector3(w+0.5,0.44,0.2),frame_color)
+	for x in [-w/2-0.12,w/2+0.12]:
+		box(world,Vector3(x,0.17,0),Vector3(0.2,0.44,h),frame_color)
+	if theme_name=="fridge":
+		box(world,Vector3(0,0.5,-h/2-0.32),Vector3(w+0.7,1.2,0.18),frame_color.lightened(0.25))
+	elif theme_name=="closet":
+		box(world,Vector3(0,0.6,-h/2-0.32),Vector3(w+0.7,1.4,0.18),frame_color.lightened(0.15))
+		box(world,Vector3(0,1.35,-h/2+0.05),Vector3(w,0.09,0.09),Color("a18a69"))
+	else:
+		box(world,Vector3(0,-0.12,h/2+0.4),Vector3(1.2,0.16,0.14),Color("e4c6a4"))
+
+func mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.82
+	return m
+
+func mesh(parent: Node3D, shape: Mesh, pos: Vector3, c: Color) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.mesh = shape
+	instance.material_override = mat(c)
+	parent.add_child(instance)
+	instance.position = pos
+	return instance
+
+func box(parent: Node3D, pos: Vector3, size: Vector3, c: Color) -> MeshInstance3D:
+	var shape := BoxMesh.new()
+	shape.size = size
+	return mesh(parent,shape,pos,c)
+
+func cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, c: Color, top: float=-1) -> MeshInstance3D:
+	var shape := CylinderMesh.new()
+	shape.top_radius = radius if top < 0 else top
+	shape.bottom_radius = radius
+	shape.height = height
+	shape.radial_segments = 20
+	return mesh(parent,shape,pos,c)
+
+func sphere(parent: Node3D,pos: Vector3,scale_value: Vector3,c: Color) -> MeshInstance3D:
+	var shape := SphereMesh.new()
+	shape.radial_segments = 16
+	shape.rings = 8
+	var node := mesh(parent,shape,pos,c)
+	node.scale = scale_value
+	return node
+
+func model(parent: Node3D,item: Dictionary,sz: Vector2i, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	parent.add_child(n)
+	n.position = pos
+	var c: Color = PALETTE[int(item.color)%PALETTE.size()]
+	box(n,Vector3(0,0.035,0),Vector3(sz.x-0.13,0.07,sz.y-0.13),c.darkened(0.23))
+	var body := Node3D.new()
+	n.add_child(body)
+	body.scale = Vector3(float(sz.x)*0.86,1,float(sz.y)*0.86)
+	match item.kind:
+		"spoon","fork","knife","whisk":
+			var steel := Color("bfcbd0")
+			box(body,Vector3(0,0.14,0.12),Vector3(0.14,0.13,0.52),c)
+			if item.kind=="fork":
+				for j in range(4): box(body,Vector3(-0.15+j*0.1,0.14,-0.24),Vector3(0.055,0.06,0.35),steel)
+			elif item.kind=="knife": box(body,Vector3(0,0.14,-0.23),Vector3(0.23,0.07,0.42),steel)
+			else: sphere(body,Vector3(0,0.14,-0.22),Vector3(0.37,0.12,0.46),steel)
+		"cup","bowl":
+			cylinder(body,Vector3(0,0.23,0),0.33,0.35,c,0.41)
+			cylinder(body,Vector3(0,0.42,0),0.34,0.035,c.darkened(0.35))
+		"juice","milk","jar":
+			if item.kind=="jar":
+				cylinder(body,Vector3(0,0.28,0),0.33,0.48,c)
+				cylinder(body,Vector3(0,0.55,0),0.34,0.09,Color("f4e5c4"))
+			else:
+				box(body,Vector3(0,0.34,0),Vector3(0.64,0.59,0.65),c)
+				box(body,Vector3(0,0.34,0.335),Vector3(0.48,0.23,0.025),Color("fff1d9"))
+				cylinder(body,Vector3(0,0.68,0),0.11,0.1,Color("fff1d9"))
+		"fruit":
+			for j in range(3): sphere(body,Vector3(-0.23+j*0.23,0.22,0),Vector3(0.38,0.38,0.38),c.lightened(j*0.08))
+		"shirt","towel":
+			box(body,Vector3(0,0.19,0),Vector3(0.79,0.23,0.66),c)
+			box(body,Vector3(0,0.32,0),Vector3(0.72,0.06,0.6),c.lightened(0.16))
+			box(body,Vector3(0,0.36,0),Vector3(0.11,0.02,0.6),c.darkened(0.12))
+		"shoe":
+			box(body,Vector3(0,0.11,0),Vector3(0.45,0.11,0.82),Color("eee5d4"))
+			sphere(body,Vector3(0,0.23,0.08),Vector3(0.47,0.36,0.75),c)
+		"hat":
+			cylinder(body,Vector3(0,0.11,0),0.44,0.06,c.darkened(0.1))
+			cylinder(body,Vector3(0,0.26,0),0.31,0.28,c,0.24)
+		"bag":
+			box(body,Vector3(0,0.29,0),Vector3(0.7,0.5,0.7),c)
+			box(body,Vector3(0,0.56,0),Vector3(0.35,0.08,0.1),c.darkened(0.3))
+		_:
+			box(body,Vector3(0,0.24,0),Vector3(0.76,0.4,0.75),c)
+			box(body,Vector3(0,0.47,0),Vector3(0.8,0.07,0.79),c.lightened(0.22))
+	return n
+
+func refresh_inventory() -> void:
+	if not is_instance_valid(inventory): return
+	for child in inventory.get_children():
+		inventory.remove_child(child)
+		child.queue_free()
+	for i in range(board.level.items.size()):
+		var id := i
+		var item: Dictionary = board.level.items[i]
+		var code := "%d" % (i+1)
+		if board.placed.has(i): code += "✓"
+		var b := button(inventory,code,func(): select_piece(id),74)
+		b.add_theme_font_size_override("font_size",22)
+		b.add_theme_stylebox_override("normal",style(PALETTE[int(item.color)].darkened(0.45 if selected==i else 0.22),10))
+		b.tooltip_text = str(item.kind)+" %d×%d" % [int(item.w),int(item.h)]
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	progress.text = t(13)+"  %d / %d   ·   %d" % [board.placed.size(),board.level.items.size(),moves]
+
+func select_piece(id: int) -> void:
+	selected = id
+	rotated = board.placed[id].rot if board.placed.has(id) else false
+	var sz: Vector2i = board.size_of(id,rotated)
+	status.text = "%s  #%d  ·  %d × %d" % [t(19),id+1,sz.x,sz.y]
+	refresh_inventory()
+
+func rotate_selected() -> void:
+	if selected < 0: return
+	rotated = not rotated
+	var sz: Vector2i = board.size_of(selected,rotated)
+	status.text = "%s  #%d  ·  %d × %d" % [t(7),selected+1,sz.x,sz.y]
+	if board.placed.has(selected):
+		var p: Vector2i = board.placed[selected].pos
+		if board.put(selected,p,rotated):
+			moves += 1
+			actions.append({"id":selected,"x":p.x,"y":p.y,"rot":rotated})
+			render_pieces()
+			refresh_inventory()
+		else:
+			rotated = not rotated
+			status.text = t(18)
+
+func return_selected() -> void:
+	if selected < 0: return
+	if board.placed.erase(selected):
+		moves += 1
+		actions.append({"id":selected,"remove":true})
+		render_pieces()
+		refresh_inventory()
+
+func render_pieces() -> void:
+	for node in pieces.values():
+		world.remove_child(node)
+		node.queue_free()
+	pieces.clear()
+	for id in board.placed:
+		var p: Dictionary = board.placed[id]
+		var sz: Vector2i = board.size_of(id,p.rot)
+		var pos := board_origin()+Vector3(p.pos.x+sz.x*0.5,0.08,p.pos.y+sz.y*0.5)
+		pieces[id] = model(world,board.level.items[id],sz,pos)
+
+func cell_at(screen: Vector2) -> Vector2i:
+	var origin := cam.project_ray_origin(screen)
+	var direction := cam.project_ray_normal(screen)
+	if abs(direction.y) < 0.001: return Vector2i(-100,-100)
+	var point := origin + direction*((0.08-origin.y)/direction.y)-board_origin()
+	return Vector2i(floori(point.x),floori(point.z))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if mode != "play": return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			var cell := cell_at(event.position)
+			if selected < 0:
+				for id in board.placed:
+					var p: Dictionary = board.placed[id]
+					if Rect2i(p.pos,board.size_of(id,p.rot)).has_point(cell):
+						select_piece(id)
+						break
+			dragging = selected >= 0
+			if dragging: show_preview(cell)
+		elif dragging:
+			dragging = false
+			remove_preview()
+			place_at(cell_at(event.position))
+	elif event is InputEventMouseMotion and dragging:
+		show_preview(cell_at(event.position))
+
+func remove_preview() -> void:
+	if is_instance_valid(preview):
+		world.remove_child(preview)
+		preview.queue_free()
+		preview = null
+
+func show_preview(cell: Vector2i) -> void:
+	remove_preview()
+	if selected < 0 or cell.x < -1 or cell.y < -1 or cell.x > int(board.level.w) or cell.y > int(board.level.h): return
+	var sz: Vector2i = board.size_of(selected,rotated)
+	var color := Color("64d6a3") if board.accepts(selected,cell,rotated) else Color("ed8f80")
+	preview = box(world,board_origin()+Vector3(cell.x+sz.x*0.5,0.095,cell.y+sz.y*0.5),Vector3(sz.x-0.08,0.05,sz.y-0.08),color)
+
+func place_at(cell: Vector2i) -> void:
+	if selected < 0: return
+	if not board.put(selected,cell,rotated):
+		status.text = t(18)
+		return
+	moves += 1
+	actions.append({"id":selected,"x":cell.x,"y":cell.y,"rot":rotated})
+	if sound_enabled: audio.play()
+	selected = -1
+	rotated = false
+	if is_instance_valid(hint_node):
+		world.remove_child(hint_node)
+		hint_node.queue_free()
+		hint_node = null
+	render_pieces()
+	refresh_inventory()
+	status.text = t(6)
+	if board.complete(): win()
+
+func show_hint() -> void:
+	var solver := Board.new(board.level)
+	solver.placed = board.placed.duplicate(true)
+	if not solver.solve():
+		status.text = t(9)+" / "+t(17)
+		return
+	for id in solver.placed:
+		if not board.placed.has(id):
+			select_piece(id)
+			var p: Dictionary = solver.placed[id]
+			rotated = p.rot
+			var sz: Vector2i = board.size_of(id,p.rot)
+			if is_instance_valid(hint_node):
+				world.remove_child(hint_node)
+				hint_node.queue_free()
+			hint_node = box(world,board_origin()+Vector3(p.pos.x+sz.x*0.5,0.08,p.pos.y+sz.y*0.5),Vector3(sz.x-0.1,0.09,sz.y-0.1),Color("f6d568"))
+			status.text = t(17)+"  #%d" % (id+1)
+			return
+
+func win() -> void:
+	mode = "win"
+	if not completed.has(level_index+1): completed.append(level_index+1)
+	save_progress()
+	var f := FileAccess.open("user://last_replay.json",FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify({"level":level_index+1,"actions":actions}))
+	clear_ui()
+	var p := panel(Rect2(25,36,670,0))
+	label(p,t(11),39)
+	label(p,"%s · %02d · %d" % [t(5),level_index+1,moves],27)
+	var bottom := panel(Rect2(25,925,670,0))
+	label(bottom,t(14)+"  TV1-%02d" % (level_index+1),26)
+	button(bottom,t(21),func(): DisplayServer.clipboard_set("Tidyvanta TV1-%02d" % (level_index+1)))
+	var r := row(bottom)
+	button(r,t(23),func(): start_level(level_index))
+	button(r,t(12) if level_index<11 else t(10),next_level)
+	button(bottom,t(10),show_home)
+
+func next_level() -> void:
+	if level_index < levels.size()-1: start_level(level_index+1)
+	else: show_home()

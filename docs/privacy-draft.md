@@ -1,0 +1,2 @@
+# Offline MVP privacy notice (draft)
+Stores progress, language and sound preferences, and most recent puzzle action log locally. No account, ad SDK, analytics or intentional transmission. Challenge code is copied only on request. Clearing app data or uninstalling normally deletes local records. Verify final manifest and add publisher contact/date before publication. Update before adding ads, sharing, purchases or analytics.
