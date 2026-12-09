@@ -1,6 +1,9 @@
 name: Validate and build Android MVP
 on:
   push:
+    paths-ignore:
+      - '.github/workflows/deliver.yml'
+      - 'docs/DOWNLOADS.md'
   workflow_dispatch:
 permissions:
   contents: read

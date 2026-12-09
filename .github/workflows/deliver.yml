@@ -1,0 +1,104 @@
+name: Publish verified test downloads
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deliver.yml'
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Successful Android build run ID'
+        required: true
+        default: '48255358607'
+  workflow_run:
+    workflows: ['Validate and build Android MVP']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  deliver:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: test-delivery-${{ github.event.workflow_run.id || inputs.run_id || '48255358607' }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id || '48255358607' }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Verify source build and download artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$REPO/actions/runs/$SOURCE_RUN" > run.json
+          jq -e --arg repo "$REPO" '.conclusion == "success" and .head_branch == "main" and .head_repository.full_name == $repo and .path == ".github/workflows/android.yml"' run.json >/dev/null
+          sha="$(jq -r .head_sha run.json)"
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
+          gh run download "$SOURCE_RUN" --repo "$REPO" --name Tidyvanta-Android --dir incoming/android
+          gh run download "$SOURCE_RUN" --repo "$REPO" --name Tidyvanta-UI-screenshots --dir incoming/screens
+      - name: Verify and package public test assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p delivery
+          test -s incoming/android/Tidyvanta-test.apk
+          test -s incoming/android/test-checksum.sha256
+          expected="$(awk 'NR==1{print $1}' incoming/android/test-checksum.sha256)"
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          actual="$(sha256sum incoming/android/Tidyvanta-test.apk | cut -d' ' -f1)"
+          test "$actual" = "$expected"
+          cp incoming/android/Tidyvanta-test.apk delivery/Tidyvanta-test.apk
+          (cd delivery && sha256sum Tidyvanta-test.apk > Tidyvanta-test.apk.sha256)
+          cp incoming/android/test-certificate.txt delivery/test-certificate.txt
+          python3 - <<'PY'
+          import pathlib, shutil, zipfile
+          root=pathlib.Path('incoming/screens')
+          out=pathlib.Path('delivery')
+          names=('home','home_ar','home_pt_BR','home_ru','home_tr','play','win','room_4','room_4_complete','room_8','room_8_complete')
+          count=0
+          for name in names:
+              found=list(root.rglob(name+'.png'))
+              if len(found)>1:
+                  raise ValueError('Ambiguous screenshot: '+name)
+              if not found:
+                  continue
+              p=found[0]
+              if not p.is_file() or p.is_symlink() or p.stat().st_size>20_000_000:
+                  raise ValueError('Invalid screenshot '+name)
+              with p.open('rb') as f:
+                  if f.read(8)!=b'\x89PNG\r\n\x1a\n':
+                      raise ValueError('Not PNG: '+name)
+              shutil.copyfile(p,out/(name+'.png'))
+              count+=1
+          if count<7 or not (out/'home.png').exists() or not (out/'play.png').exists():
+              raise ValueError('Missing screenshot evidence')
+          with zipfile.ZipFile(out/'Tidyvanta-screenshots.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for p in sorted(out.glob('*.png')):
+                  z.write(p,p.name)
+          print('Verified screenshots:',count)
+          PY
+          provenance="$(find incoming/screens -name model_provenance.json -type f -print -quit)"
+          if [ -n "$provenance" ]; then cp "$provenance" delivery/model_provenance.json; fi
+      - name: Publish versioned GitHub prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="test-run-$SOURCE_RUN"
+          # Do not overwrite another release or promote a test to production.
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            gh release view "$tag" --repo "$REPO" --json isPrerelease,tagName,assets | jq -e '.isPrerelease and ([.assets[].name] | index("Tidyvanta-test.apk") != null and index("Tidyvanta-screenshots.zip") != null)' >/dev/null
+          else
+            gh release create "$tag" delivery/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title "Tidyvanta test build $SOURCE_RUN" --notes "Automated test APK and actual rendered screenshots from successful Android run $SOURCE_RUN. Debug-signed for testing only; not approved for store publication. Device testing still required."
+          fi
+          gh release view "$tag" --repo "$REPO" --json url,assets
+          echo "### Direct test downloads" >> "$GITHUB_STEP_SUMMARY"
+          echo "[APK](https://github.com/$REPO/releases/download/$tag/Tidyvanta-test.apk)" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Screenshots ZIP](https://github.com/$REPO/releases/download/$tag/Tidyvanta-screenshots.zip)" >> "$GITHUB_STEP_SUMMARY"
