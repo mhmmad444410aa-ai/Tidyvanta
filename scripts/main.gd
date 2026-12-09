@@ -18,7 +18,7 @@ var world: Node3D
 var cam: Camera3D
 var ui: Control
 var status: Label
-var inventory: HBoxContainer
+var inventory: VBoxContainer
 var progress: Label
 var hint_node: Node3D
 var preview: Node3D
@@ -41,32 +41,37 @@ func _ready() -> void:
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("dedfce")
+	environment.background_color = Color("d6e4de")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("fff3db")
-	environment.ambient_light_energy = 0.65
+	environment.ambient_light_energy = 0.46
 	env.environment = environment
 	add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55,-30,0)
-	sun.light_energy = 1.1
+	sun.light_energy = 0.88
 	sun.shadow_enabled = true
 	add_child(sun)
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 12.8
+	cam.keep_aspect = Camera3D.KEEP_WIDTH
+	cam.size = 8.3
 	cam.position = Vector3(2.4,10,9)
 	add_child(cam)
 	cam.look_at(Vector3.ZERO)
 	cam.make_current()
 	world = Node3D.new()
 	add_child(world)
-	var layer := CanvasLayer.new()
-	add_child(layer)
+	# Native viewport canvas, with explicit logical coordinates.
 	ui = Control.new()
-	layer.add_child(ui)
-	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.name = "GameUI"
+	add_child(ui)
+	ui.z_index = 100
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.clip_contents = false
+	ui.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	layout_ui()
+	get_viewport().size_changed.connect(layout_ui)
 	var theme_ui := Theme.new()
 	theme_ui.default_font_size = 27
 	ui.theme = theme_ui
@@ -75,6 +80,13 @@ func _ready() -> void:
 	audio.volume_db = -12
 	add_child(audio)
 	show_home()
+
+func layout_ui() -> void:
+	if not is_instance_valid(ui):
+		return
+	var design := Vector2(720,1280)
+	ui.size = design
+	ui.position = (get_viewport().get_visible_rect().size - design) * 0.5
 
 func create_click() -> AudioStreamWAV:
 	var sample := AudioStreamWAV.new()
@@ -128,16 +140,24 @@ func style(bg: Color, radius: int = 20) -> StyleBoxFlat:
 	s.set_corner_radius_all(radius)
 	s.content_margin_left = 18
 	s.content_margin_right = 18
-	s.content_margin_top = 12
-	s.content_margin_bottom = 12
+	s.content_margin_top = 8
+	s.content_margin_bottom = 8
 	return s
 
 func panel(rect: Rect2) -> VBoxContainer:
 	var p := PanelContainer.new()
-	p.position = rect.position
-	p.size = rect.size
-	p.add_theme_stylebox_override("panel",style(Color("f9f6ee")))
 	ui.add_child(p)
+	p.position = rect.position
+	p.custom_minimum_size = Vector2(rect.size.x,maxf(rect.size.y,80.0))
+	p.size = p.custom_minimum_size
+	var surface := style(Color("fcf9f1"),24)
+	surface.shadow_color = Color(0.12,0.25,0.22,0.22)
+	surface.shadow_size = 7
+	surface.shadow_offset = Vector2(0,4)
+	surface.set_border_width_all(2)
+	surface.border_color = Color("e0e7dc")
+	p.add_theme_stylebox_override("panel",surface)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation",10)
 	p.add_child(v)
@@ -158,7 +178,11 @@ func button(parent: Control, value: String, callback: Callable, height: int=58) 
 	b.text = value
 	b.custom_minimum_size.y = height
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size",25)
+	b.add_theme_font_size_override("font_size",23)
+	b.add_theme_color_override("font_color",Color.WHITE)
+	b.add_theme_color_override("font_hover_color",Color.WHITE)
+	b.add_theme_color_override("font_pressed_color",Color.WHITE)
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.add_theme_stylebox_override("normal",style(Color("28645e"),15))
 	b.add_theme_stylebox_override("hover",style(Color("397e75"),15))
 	b.add_theme_stylebox_override("pressed",style(Color("194b47"),15))
@@ -244,14 +268,16 @@ func start_level(idx: int) -> void:
 	button(r,t(9),func(): start_level(level_index))
 	label(p,t(5)+" %02d / 12" % (idx+1),35)
 	progress = label(p,"",24)
-	var bottom := panel(Rect2(18,925,684,0))
-	status = label(bottom,t(6),25)
-	inventory = row(bottom)
+	var bottom := panel(Rect2(18,865,684,80))
+	status = label(bottom,t(6),23)
+	inventory = VBoxContainer.new()
+	inventory.add_theme_constant_override("separation",6)
+	bottom.add_child(inventory)
 	var commands := row(bottom)
 	button(commands,t(7),rotate_selected)
 	button(commands,t(8),return_selected)
 	button(commands,t(17),show_hint)
-	label(bottom,t(24),20)
+	label(bottom,t(24),19)
 	refresh_inventory()
 
 func board_origin() -> Vector3:
@@ -369,14 +395,24 @@ func refresh_inventory() -> void:
 	for child in inventory.get_children():
 		inventory.remove_child(child)
 		child.queue_free()
+	var strip: HBoxContainer
 	for i in range(board.level.items.size()):
+		if i % 4 == 0:
+			strip = row(inventory)
 		var id := i
 		var item: Dictionary = board.level.items[i]
-		var code := "%d" % (i+1)
-		if board.placed.has(i): code += "✓"
-		var b := button(inventory,code,func(): select_piece(id),74)
-		b.add_theme_font_size_override("font_size",22)
-		b.add_theme_stylebox_override("normal",style(PALETTE[int(item.color)].darkened(0.45 if selected==i else 0.22),10))
+		var code := "%d · %d×%d" % [i+1,int(item.w),int(item.h)]
+		if board.placed.has(i): code += " ✓"
+		var b := button(strip,code,func(): select_piece(id),56)
+		b.add_theme_font_size_override("font_size",18)
+		var normal := style(PALETTE[int(item.color)].darkened(0.53 if selected==i else 0.40),12)
+		normal.content_margin_left = 5
+		normal.content_margin_right = 5
+		if selected == i:
+			normal.set_border_width_all(3)
+			normal.border_color = Color("fff2bb")
+		b.add_theme_stylebox_override("normal",normal)
+		b.add_theme_stylebox_override("hover",normal)
 		b.tooltip_text = str(item.kind)+" %d×%d" % [int(item.w),int(item.h)]
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	progress.text = t(13)+"  %d / %d   ·   %d" % [board.placed.size(),board.level.items.size(),moves]
