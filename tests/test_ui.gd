@@ -70,6 +70,22 @@ func verify_screen(name: String) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/screenshots"))
 	check(img.save_png("res://build/screenshots/"+name+".png")==OK,"Screenshot write failed")
 
+func verify_large_board() -> void:
+	var area: Rect2 = game.play_area()
+	var frame: Rect2 = game.projected_board_bounds(0.34,0.95)
+	check(area.grow(2.0).encloses(frame),"Board frame clips HUD at level "+str(game.level_index+1))
+	var inner: Rect2 = game.projected_board_bounds(0.0,0.08)
+	var baseline_width: float = root.get_visible_rect().size.x*float(game.board.level.w)/8.3
+	check(inner.size.x>=baseline_width*1.25,"Board width has not increased enough")
+	check(inner.size.x>=area.size.x*0.75,"Board not using available width")
+	for y in range(int(game.board.level.h)):
+		for x in range(int(game.board.level.w)):
+			var position: Vector3 = game.board_origin()+Vector3(x+0.5,0.08,y+0.5)
+			var screen: Vector2 = game.cam.unproject_position(position)
+			check(area.has_point(screen),"Cell hidden behind HUD")
+			check(game.cell_at(screen)==Vector2i(x,y),"Ray mapping incorrect after camera fit")
+	print("Level %02d: board width %.1f logical px, baseline %.1f, gain %.1f%%" % [game.level_index+1,inner.size.x,baseline_width,(inner.size.x/baseline_width-1.0)*100.0])
+
 func run() -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -84,6 +100,7 @@ func run() -> void:
 	check(game.mode=="play","Start level button did not navigate")
 	if game.mode=="play":
 		verify_screen("play")
+		verify_large_board()
 		check(game.world.visible and game.world.get_child_count()>0,"Gameplay must remain real 3D")
 		game.show_hint()
 		check(game.selected>=0,"Hint failed")
@@ -114,6 +131,7 @@ func run() -> void:
 		game.start_level(level_id)
 		await settle()
 		verify_screen("room_%d" % level_id)
+		verify_large_board()
 		for witness in game.board.level.solution:
 			game.select_piece(int(witness.id))
 			game.rotated = witness.rot
@@ -124,6 +142,12 @@ func run() -> void:
 		await settle()
 		game.show_hint()
 		check(game.selected>=0,"Room hint failed")
+	for level_id in range(12):
+		game.start_level(level_id)
+		await settle()
+		verify_large_board()
+		if level_id in [3,7,11]:
+			verify_screen("large_level_%02d" % (level_id+1))
 	for locale in ["ar","pt_BR","ru","tr"]:
 		game.locale = locale
 		game.show_home()

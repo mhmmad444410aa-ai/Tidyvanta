@@ -41,6 +41,8 @@ var last_preview_cell := Vector2i(-999,-999)
 var last_preview_id := -1
 var last_preview_rot := false
 var inventory_buttons: Dictionary = {}
+var play_header: PanelContainer
+var play_tray: PanelContainer
 
 func _ready() -> void:
 	var file := FileAccess.open("res://data/levels.json", FileAccess.READ)
@@ -103,6 +105,50 @@ func layout_ui() -> void:
 	var design := Vector2(720,1280)
 	ui.size = design
 	ui.position = (get_viewport().get_visible_rect().size - design) * 0.5
+	if mode == "play":
+		fit_play_area.call_deferred()
+
+# The board is framed in the actual space between the two HUD panels.
+# Logical cells, solver rules and ray-to-cell mapping are unchanged.
+func play_area() -> Rect2:
+	var view := get_viewport().get_visible_rect()
+	var top := 18.0
+	var bottom := view.size.y-18.0
+	if is_instance_valid(play_header):
+		top = play_header.get_global_rect().end.y+14.0
+	if is_instance_valid(play_tray):
+		bottom = play_tray.get_global_rect().position.y-14.0
+	return Rect2(Vector2(ui.position.x+12.0,top),Vector2(696.0,maxf(100.0,bottom-top)))
+
+func projected_board_bounds(padding: float = 0.0, height: float = 0.08) -> Rect2:
+	var half_w := float(board.level.w)*0.5+padding
+	var half_h := float(board.level.h)*0.5+padding
+	var bounds := Rect2(cam.unproject_position(Vector3(-half_w,0.08,-half_h)),Vector2.ZERO)
+	for x in [-half_w,half_w]:
+		for z in [-half_h,half_h]:
+			for y in [-0.22,height]:
+				bounds = bounds.expand(cam.unproject_position(Vector3(x,y,z)))
+	return bounds
+
+func fit_play_area() -> void:
+	if mode != "play" or board == null or not is_instance_valid(play_header) or not is_instance_valid(play_tray):
+		return
+	var view := get_viewport().get_visible_rect()
+	play_header.position = Vector2(18.0,16.0-ui.position.y)
+	play_tray.position = Vector2(18.0,view.size.y-ui.position.y-play_tray.size.y-16.0)
+	var target := play_area()
+	# No horizontal yaw: use nearly all screen width while preserving 3D depth.
+	cam.position = Vector3(0,12,5.5)
+	cam.look_at(Vector3.ZERO)
+	cam.size = 8.3
+	var bounds := projected_board_bounds(0.34,0.95)
+	var factor := minf(target.size.x/maxf(bounds.size.x,1.0),target.size.y/maxf(bounds.size.y,1.0))
+	cam.size /= maxf(factor,0.01)
+	bounds = projected_board_bounds(0.34,0.95)
+	var delta := target.get_center()-bounds.get_center()
+	var units_per_pixel := cam.size/maxf(view.size.x,1.0)
+	cam.position += cam.global_transform.basis.x*(-delta.x*units_per_pixel)
+	cam.position += cam.global_transform.basis.y*(delta.y*units_per_pixel)
 
 func create_click() -> AudioStreamWAV:
 	var sample := AudioStreamWAV.new()
@@ -334,23 +380,30 @@ func start_level(idx: int) -> void:
 	clear_ui()
 	board = Board.new(levels[idx])
 	build_world()
-	var p := panel(Rect2(18,22,684,0))
+	var p := panel(Rect2(18,16,684,80))
+	play_header = p.get_parent() as PanelContainer
+	play_header.resized.connect(func(): fit_play_area.call_deferred())
 	var r := row(p)
-	button(r,t(10),show_home)
-	button(r,t(9),func(): start_level(level_index))
-	label(p,t(5)+" %02d / 12" % (idx+1),35)
-	progress = label(p,"",24)
-	var bottom := panel(Rect2(18,817,684,80))
-	status = label(bottom,t(6),23)
+	button(r,t(10),show_home,52)
+	button(r,t(9),func(): start_level(level_index),52)
+	var info := row(p)
+	var stage := label(info,t(5)+" %02d / 12" % (idx+1),24)
+	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	progress = label(info,"",21)
+	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bottom := panel(Rect2(18,950,684,80))
+	play_tray = bottom.get_parent() as PanelContainer
+	play_tray.resized.connect(func(): fit_play_area.call_deferred())
+	status = label(bottom,t(6),20)
 	inventory = VBoxContainer.new()
 	inventory.add_theme_constant_override("separation",6)
 	bottom.add_child(inventory)
 	var commands := row(bottom)
-	button(commands,t(7),rotate_selected)
-	button(commands,t(8),return_selected)
-	button(commands,t(17),show_hint)
-	label(bottom,t(24),19)
+	button(commands,t(7),rotate_selected,58)
+	button(commands,t(8),return_selected,58)
+	button(commands,t(17),show_hint,58)
 	refresh_inventory()
+	fit_play_area.call_deferred()
 
 func board_origin() -> Vector3:
 	return Vector3(-float(board.level.w)*0.5,0,-float(board.level.h)*0.5)
@@ -360,17 +413,8 @@ func build_world() -> void:
 	var h := float(board.level.h)
 	var theme_name: String = board.level.theme
 	var frame_color: Color = {"drawer":Color("b78f6b"),"fridge":Color("82aeb6"),"closet":Color("c89f7a")}[theme_name]
-	# Decorative objects behind the board, never inside its logical cells.
-	var decor := Node3D.new()
-	world.add_child(decor)
-	decor.position = Vector3(-w/2+0.45,-0.36,-h/2-0.92)
-	var kind: String = {"drawer":"cabinet","fridge":"fridge","closet":"wardrobe"}[theme_name]
-	assets.attach(kind,decor,Vector2(1.05,0.85),1.35)
-	var accent := Node3D.new()
-	world.add_child(accent)
-	accent.position = Vector3(w/2-0.35,-0.36,-h/2-0.95)
-	assets.attach("plant",accent,Vector2(0.65,0.65),0.95)
-	box(world,Vector3(0,-0.42,0),Vector3(w+1.25,0.6,h+1.25),frame_color.darkened(0.12))
+	# Keep decoration inside the compact frame so the playable grid dominates.
+	box(world,Vector3(0,-0.36,0),Vector3(w+0.62,0.42,h+0.62),frame_color.darkened(0.12))
 	box(world,Vector3(0,-0.16,0),Vector3(w+0.45,0.28,h+0.45),frame_color)
 	for y in range(int(h)):
 		for x in range(int(w)):
@@ -382,12 +426,12 @@ func build_world() -> void:
 	for x in [-w/2-0.12,w/2+0.12]:
 		box(world,Vector3(x,0.17,0),Vector3(0.2,0.44,h),frame_color)
 	if theme_name=="fridge":
-		box(world,Vector3(0,0.5,-h/2-0.32),Vector3(w+0.7,1.2,0.18),frame_color.lightened(0.25))
+		box(world,Vector3(0,0.29,-h/2-0.12),Vector3(w+0.5,0.55,0.18),frame_color.lightened(0.25))
 	elif theme_name=="closet":
-		box(world,Vector3(0,0.6,-h/2-0.32),Vector3(w+0.7,1.4,0.18),frame_color.lightened(0.15))
-		box(world,Vector3(0,1.35,-h/2+0.05),Vector3(w,0.09,0.09),Color("a18a69"))
+		box(world,Vector3(0,0.29,-h/2-0.12),Vector3(w+0.5,0.55,0.18),frame_color.lightened(0.15))
+		box(world,Vector3(0,0.58,-h/2-0.12),Vector3(w+0.38,0.09,0.09),Color("a18a69"))
 	else:
-		box(world,Vector3(0,-0.12,h/2+0.4),Vector3(1.2,0.16,0.14),Color("e4c6a4"))
+		box(world,Vector3(0,-0.12,h/2+0.25),Vector3(1.2,0.16,0.12),Color("e4c6a4"))
 
 func mat(c: Color) -> StandardMaterial3D:
 	var key := c.to_html()
@@ -495,7 +539,7 @@ func refresh_inventory() -> void:
 			strip = row(inventory)
 		var id := i
 		var item: Dictionary = board.level.items[i]
-		var b := button(strip,"",func(): pass,86)
+		var b := button(strip,"",func(): pass,76)
 		b.name = "Piece_%d" % id
 		b.icon = icon_texture(str(item.kind))
 		b.expand_icon = true
