@@ -7,7 +7,6 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var host := Node3D.new()
-	root.add_child.call_deferred(host)
 	var count := 0
 	for kind in library.paths:
 		var model := library.attach(kind,host,Vector2(2,2),2)

@@ -5,9 +5,10 @@ import hashlib, io, json, re, subprocess, tempfile, zipfile
 from pathlib import Path, PurePosixPath
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'assets'/'kenney'
+# Public CC0 mirror release with published archive SHA-256 values.
 PACKS={
- 'furniture':'https://kenney.nl/media/pages/assets/furniture-kit/440e0608a4-1677580847/kenney_furniture-kit.zip',
- 'food':'https://kenney.nl/media/pages/assets/food-kit/83086fa91c-1719418518/kenney_food-kit.zip'
+ 'furniture':('https://github.com/WaviestSun/atelier-packs/releases/download/packs-2/kenney_furniture-kit.zip','e67652d0932cee41683f74711c03d3e192a2af9979ef8e6b237711f5482d46b0'),
+ 'food':('https://github.com/WaviestSun/atelier-packs/releases/download/packs-2/kenney_food-kit.zip','cdad90853682499b94c9fda2f87678b24bfd8f3264e0ed323f6b6a27fd7c6f6f')
 }
 WANTED={
  'spoon':('food',['utensilspoon','spoon']),
@@ -16,14 +17,14 @@ WANTED={
  'whisk':('food',['whisk']),
  'bowl':('food',['bowl','bowlround','dishbowl']),
  'cup':('food',['cup','mug','cupcoffee','glass']),
- 'juice':('food',['juice','drinkjuice','juicebox','cartonjuice','drinkcarton']),
- 'milk':('food',['milk','milkbottle','milkcarton','cartonmilk']),
+ 'juice':('food',['juice','drinkjuice','juicebox','cartonjuice','drinkcarton','drinkbottle']),
+ 'milk':('food',['milk','milkbottle','milkcarton','cartonmilk','drinkcarton']),
  'jar':('food',['jar','jamjar','jarjam','jamhoney','jarhoney']),
  'fruit':('food',['apple','applegreen','applered','orange','pear','banana']),
  'cheese':('food',['cheese','cheesewedge']),
- 'box':('furniture',['box','cardboardbox','boxclosed','boxsmall']),
+ 'box':('furniture',['box','cardboardbox','boxclosed','boxsmall','cardboardboxclosed']),
  'fridge':('furniture',['kitchenfridge','fridge','refrigerator']),
- 'cabinet':('furniture',['kitchencabinet','kitchencabinetdrawer','kitchencabinetlower','cabinet','dresser']),
+ 'cabinet':('furniture',['kitchencabinet','kitchencabinetdrawer','kitchencabinetlower','cabinet','dresser','kitchencabinetcorner','kitchencabinetdouble']),
  'wardrobe':('furniture',['wardrobe','cabinet','dresser','closet']),
  'plant':('furniture',['pottedplant','plant','plantpot']),
  'lamp':('furniture',['lamptable','lamp','lampfloor']),
@@ -51,16 +52,19 @@ def choose(models, aliases):
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
     manifest={}; report={'license':'CC0-1.0','creator':'Kenney','packs':{},'models':{},'missing':[]}
-    for pack,url in PACKS.items():
+    for pack,(url,expected) in PACKS.items():
         with tempfile.TemporaryDirectory() as td:
             archive=Path(td)/'pack.zip'
             subprocess.run(['curl','-fL','--retry','3','--connect-timeout','20','--max-time','180',url,'-o',str(archive)],check=True)
             payload=archive.read_bytes()
-        report['packs'][pack]={'url':url,'sha256':hashlib.sha256(payload).hexdigest()}
+        actual=hashlib.sha256(payload).hexdigest()
+        if actual!=expected: raise RuntimeError(f'Archive checksum mismatch: {pack}: {actual}')
+        report['packs'][pack]={'url':url,'sha256':actual,'source':'https://kenney.nl/assets/'+pack+'-kit'}
         with zipfile.ZipFile(io.BytesIO(payload)) as z:
             names=[n for n in z.namelist() if not n.endswith('/')]
             models=[n for n in names if n.lower().endswith(('.glb','.gltf')) and not n.startswith('__MACOSX/')]
             print(pack,'model candidates:',len(models),flush=True)
+            print('Available model names:', sorted({PurePosixPath(n).stem for n in models}),flush=True)
             if not models: raise RuntimeError('No GLTF or GLB models in '+pack)
             for kind,(p,aliases) in WANTED.items():
                 if p!=pack: continue
