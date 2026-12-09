@@ -17,15 +17,15 @@ WANTED={
  'whisk':('food',['whisk']),
  'bowl':('food',['bowl','bowlround','dishbowl']),
  'cup':('food',['cup','mug','cupcoffee','glass']),
- 'juice':('food',['juice','drinkjuice','juicebox','cartonjuice','drinkcarton','drinkbottle']),
- 'milk':('food',['milk','milkbottle','milkcarton','cartonmilk','drinkcarton']),
- 'jar':('food',['jar','jamjar','jarjam','jamhoney','jarhoney']),
+ 'juice':('food',['cartonsmall','sodabottle']),
+ 'milk':('food',['carton']),
+ 'jar':('food',['honey','peanutbutter']),
  'fruit':('food',['apple','applegreen','applered','orange','pear','banana']),
  'cheese':('food',['cheese','cheesewedge']),
  'box':('furniture',['box','cardboardbox','boxclosed','boxsmall','cardboardboxclosed']),
  'fridge':('furniture',['kitchenfridge','fridge','refrigerator']),
- 'cabinet':('furniture',['kitchencabinet','kitchencabinetdrawer','kitchencabinetlower','cabinet','dresser','kitchencabinetcorner','kitchencabinetdouble']),
- 'wardrobe':('furniture',['wardrobe','cabinet','dresser','closet']),
+ 'cabinet':('furniture',['kitchencabinetdrawer','kitchencabinet','kitchencabinetlower','cabinet','dresser','kitchencabinetcorner','kitchencabinetdouble']),
+ 'wardrobe':('furniture',['bookcasecloseddoors','bookcaseclosedwide','cabinetbed']),
  'plant':('furniture',['pottedplant','plant','plantpot']),
  'lamp':('furniture',['lamptable','lamp','lampfloor']),
  'books':('furniture',['books','bookstack','book','bookcase','bookshelf']),
@@ -93,6 +93,15 @@ def main():
                 manifest[kind]=path
                 report['models'][kind]={'archive_file':chosen,'path':path,'sha256':hashlib.sha256(data).hexdigest()}
                 print(kind,'->',chosen,flush=True)
+    from create_original_models import create
+    originals=create()
+    report['original_models']=originals
+    for kind, info in originals.items():
+        if kind not in manifest:
+            manifest[kind]=info['path']
+    report['missing']=[k for k in WANTED if k not in manifest]
+    if report['missing']:
+        raise RuntimeError('Missing required models: '+str(report['missing']))
     (ROOT/'data'/'model_manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     (ROOT/'data'/'model_provenance.json').write_text(json.dumps(report,indent=2)+'\n')
     print('Imported',len(manifest),'model mappings; missing:',report['missing'],flush=True)

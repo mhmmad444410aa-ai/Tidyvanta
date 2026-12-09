@@ -7,3 +7,5 @@ __pycache__/
 assets/kenney/
 data/model_manifest.json
 data/model_provenance.json
+
+assets/original/

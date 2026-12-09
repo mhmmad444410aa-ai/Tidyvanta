@@ -2,8 +2,8 @@ extends SceneTree
 const AssetLibrary = preload("res://scripts/asset_library.gd")
 func _initialize() -> void:
 	var library := AssetLibrary.new()
-	if library.paths.size() < 7:
-		push_error("Missing licensed models")
+	if library.paths.size() != 23:
+		push_error("Expected all 23 model mappings")
 		quit(1)
 		return
 	var host := Node3D.new()

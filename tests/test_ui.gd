@@ -77,14 +77,32 @@ func run() -> void:
 	game.show_home()
 	await settle()
 	verify_screen("home")
+	check(game.world.get_child_count()==0 and not game.world.visible,"Home must be fully 2D")
 	await click_button(find_button("Drawer"))
 	check(find_button("Level 01")!=null,"Room navigation failed")
 	await click_button(find_button("Level 01"))
 	check(game.mode=="play","Start level button did not navigate")
 	if game.mode=="play":
 		verify_screen("play")
+		check(game.world.visible and game.world.get_child_count()>0,"Gameplay must remain real 3D")
 		game.show_hint()
 		check(game.selected>=0,"Hint failed")
+		var first: Dictionary = game.board.level.solution[0]
+		game.select_piece(int(first.id))
+		game.rotated = first.rot
+		var point3: Vector3 = game.board_origin()+Vector3(float(first.x)+0.5,0.08,float(first.y)+0.5)
+		var point: Vector2 = game.cam.unproject_position(point3)
+		var down := InputEventMouseButton.new()
+		down.button_index = MOUSE_BUTTON_LEFT
+		down.position = point
+		down.global_position = point
+		down.pressed = true
+		root.push_input(down,true)
+		var up := down.duplicate() as InputEventMouseButton
+		up.pressed = false
+		root.push_input(up,true)
+		await settle()
+		check(game.board.placed.has(int(first.id)),"Real board pointer placement failed")
 		for witness in game.board.level.solution:
 			game.select_piece(int(witness.id))
 			game.rotated = witness.rot
@@ -96,6 +114,14 @@ func run() -> void:
 		game.start_level(level_id)
 		await settle()
 		verify_screen("room_%d" % level_id)
+		for witness in game.board.level.solution:
+			game.select_piece(int(witness.id))
+			game.rotated = witness.rot
+			game.place_at(Vector2i(int(witness.x),int(witness.y)))
+		await settle()
+		verify_screen("room_%d_complete" % level_id)
+		game.start_level(level_id)
+		await settle()
 		game.show_hint()
 		check(game.selected>=0,"Room hint failed")
 	for locale in ["ar","pt_BR","ru","tr"]:

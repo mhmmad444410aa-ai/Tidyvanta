@@ -37,6 +37,10 @@ var drag_anchor := Vector2i.ZERO
 var dragging_from_inventory := false
 var inventory_start := Vector2.ZERO
 var inventory_moved := false
+var last_preview_cell := Vector2i(-999,-999)
+var last_preview_id := -1
+var last_preview_rot := false
+var inventory_buttons: Dictionary = {}
 
 func _ready() -> void:
 	var file := FileAccess.open("res://data/levels.json", FileAccess.READ)
@@ -145,6 +149,7 @@ func clear_world() -> void:
 	pieces.clear()
 	hint_node = null
 	preview = null
+	last_preview_id = -1
 
 func style(bg: Color, radius: int = 20) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -215,55 +220,65 @@ func row(parent: Control) -> HBoxContainer:
 	parent.add_child(r)
 	return r
 
+func menu_background() -> void:
+	var bg := ColorRect.new()
+	bg.name = "MenuBackground"
+	bg.color = Color("f0f5ee")
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(bg)
+	bg.position = Vector2(-2000,-2000)
+	bg.size = Vector2(4720,5280)
+
+func icon_texture(kind: String) -> Texture2D:
+	var path := "res://assets/ui/"+kind+".svg"
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	return null
+
 func show_home() -> void:
 	mode = "home"
 	dragging = false
 	dragging_from_inventory = false
 	clear_world()
+	world.hide()
 	clear_ui()
-	cam.size = 8.3
-	var hero := panel(Rect2(22,24,676,80))
-	label(hero,"TIDYVANTA",48)
-	label(hero,t(0),27)
-	var bar := ProgressBar.new()
-	bar.max_value = 12
-	bar.value = completed.size()
-	bar.show_percentage = false
-	bar.custom_minimum_size.y = 12
-	bar.add_theme_stylebox_override("background",style(Color("dce7dc"),8))
-	bar.add_theme_stylebox_override("fill",style(Color("78a987"),8))
-	hero.add_child(bar)
-	label(hero,"%02d / 12" % completed.size(),20)
-	make_home_scene()
-	var p := panel(Rect2(22,730,676,80))
-	label(p,t(1),27)
+	menu_background()
+	var heading := panel(Rect2(22,22,676,80))
+	label(heading,"TIDYVANTA",54)
+	label(heading,t(0),26)
+	var hero := TextureRect.new()
+	hero.texture = icon_texture("home_hero")
+	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hero.position = Vector2(30,168)
+	hero.size = Vector2(660,297)
+	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(hero)
+	var p := panel(Rect2(22,472,676,80))
+	label(p,t(1),28)
 	for i in range(3):
 		var idx := i*4
-		var room := button(p,t(i+2),func(): show_levels(idx),70)
-		room.add_theme_font_size_override("font_size",26)
-	button(p,t(20),daily,60)
+		var kind: String = ["drawer","fridge","closet"][i]
+		var room := button(p,t(i+2),func(): show_levels(idx),100)
+		room.icon = icon_texture(kind)
+		room.expand_icon = true
+		room.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		room.add_theme_constant_override("icon_max_width",78)
+		room.add_theme_font_size_override("font_size",29)
+		room.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var bar := ProgressBar.new()
+	bar.max_value = levels.size()
+	bar.value = completed.size()
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 14
+	bar.add_theme_stylebox_override("background",style(Color("dce7dc"),8))
+	bar.add_theme_stylebox_override("fill",style(Color("78a987"),8))
+	p.add_child(bar)
+	label(p,"%02d / %02d" % [completed.size(),levels.size()],21)
+	button(p,t(20),daily,64)
 	var r := row(p)
-	button(r,t(15),show_language,56)
-	button(r,t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,56)
-
-func make_home_scene() -> void:
-	box(world,Vector3(0,-0.5,0),Vector3(6.5,0.6,4.2),Color("b98f6b"))
-	box(world,Vector3(0,-0.17,0),Vector3(6.2,0.12,4.0),Color("f2e5d0"))
-	for i in range(3):
-		var stand := Node3D.new()
-		world.add_child(stand)
-		stand.position = Vector3(-1.95+i*1.95,0,-0.55)
-		var kind: String = ["cabinet","fridge","wardrobe"][i]
-		var fitted := assets.attach(kind,stand,Vector2(1.75,1.5),2.0)
-		if fitted == null:
-			box(stand,Vector3(0,0.7,0),Vector3(1.35,1.4,1.1),Color("a1c1b4").lerp(Color("d5ad88"),float(i)/2.0))
-			box(stand,Vector3(0,0.65,0.58),Vector3(0.1,0.55,0.12),Color("f7e5c3"))
-	for i in range(4):
-		model(world,{"kind":["bowl","fruit","jar","cup"][i],"color":i},Vector2i(1,1),Vector3(-1.65+i*1.1,0.0,1.25))
-	var plant := Node3D.new()
-	world.add_child(plant)
-	plant.position = Vector3(2.6,0,-1.5)
-	assets.attach("plant",plant,Vector2(0.65,0.65),1.0)
+	button(r,t(15),show_language,62)
+	button(r,t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,62)
 
 func daily() -> void:
 	var day := Time.get_date_dict_from_system()
@@ -275,7 +290,10 @@ func toggle_sound() -> void:
 	show_home()
 
 func show_language() -> void:
+	clear_world()
+	world.hide()
 	clear_ui()
+	menu_background()
 	var p := panel(Rect2(45,165,630,0))
 	label(p,t(15),38)
 	for lang in LANG:
@@ -290,7 +308,10 @@ func choose_language(code: String) -> void:
 
 func show_levels(start: int) -> void:
 	mode = "home"
+	clear_world()
+	world.hide()
 	clear_ui()
+	menu_background()
 	var p := panel(Rect2(30,100,660,0))
 	label(p,t(2+int(start/4)),38)
 	for i in range(start,start+4):
@@ -309,6 +330,7 @@ func start_level(idx: int) -> void:
 	moves = 0
 	actions.clear()
 	clear_world()
+	world.show()
 	clear_ui()
 	board = Board.new(levels[idx])
 	build_world()
@@ -318,7 +340,7 @@ func start_level(idx: int) -> void:
 	button(r,t(9),func(): start_level(level_index))
 	label(p,t(5)+" %02d / 12" % (idx+1),35)
 	progress = label(p,"",24)
-	var bottom := panel(Rect2(18,865,684,80))
+	var bottom := panel(Rect2(18,817,684,80))
 	status = label(bottom,t(6),23)
 	inventory = VBoxContainer.new()
 	inventory.add_theme_constant_override("separation",6)
@@ -466,65 +488,85 @@ func refresh_inventory() -> void:
 	for child in inventory.get_children():
 		inventory.remove_child(child)
 		child.queue_free()
+	inventory_buttons.clear()
 	var strip: HBoxContainer
 	for i in range(board.level.items.size()):
 		if i % 4 == 0:
 			strip = row(inventory)
 		var id := i
 		var item: Dictionary = board.level.items[i]
-		var code := "%d · %d×%d" % [i+1,int(item.w),int(item.h)]
-		if board.placed.has(i): code += " ✓"
-		var b := button(strip,code,func(): select_piece(id),56)
-		b.add_theme_font_size_override("font_size",18)
-		var normal := style(PALETTE[int(item.color)].darkened(0.53 if selected==i else 0.40),12)
-		normal.content_margin_left = 5
-		normal.content_margin_right = 5
-		if selected == i:
+		var b := button(strip,"",func(): pass,86)
+		b.name = "Piece_%d" % id
+		b.icon = icon_texture(str(item.kind))
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.add_theme_constant_override("icon_max_width",45)
+		b.add_theme_font_size_override("font_size",17)
+		b.button_down.connect(func(): begin_inventory_drag(id))
+		inventory_buttons[i] = b
+	update_inventory()
+
+func update_inventory() -> void:
+	for id in inventory_buttons:
+		var b: Button = inventory_buttons[id]
+		var item: Dictionary = board.level.items[id]
+		var turn: bool = rotated if selected==id else (board.placed[id].rot if board.placed.has(id) else false)
+		var sz: Vector2i = board.size_of(id,turn)
+		b.text = "%d×%d" % [sz.x,sz.y] + (" ✓" if board.placed.has(id) else "")
+		var normal := style(PALETTE[int(item.color)].darkened(0.52 if selected==id else 0.35),12)
+		normal.content_margin_left = 4
+		normal.content_margin_right = 4
+		normal.content_margin_top = 4
+		normal.content_margin_bottom = 4
+		if selected==id:
 			normal.set_border_width_all(3)
 			normal.border_color = Color("fff2bb")
 		b.add_theme_stylebox_override("normal",normal)
 		b.add_theme_stylebox_override("hover",normal)
-		b.tooltip_text = str(item.kind)+" %d×%d" % [int(item.w),int(item.h)]
-		b.button_down.connect(func(): begin_inventory_drag(id))
-		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	progress.text = t(13)+"  %d / %d   ·   %d" % [board.placed.size(),board.level.items.size(),moves]
 
 func begin_inventory_drag(id: int) -> void:
 	if mode != "play": return
-	selected = id
-	rotated = board.placed[id].rot if board.placed.has(id) else false
+	select_piece(id)
 	dragging_from_inventory = true
 	inventory_start = get_viewport().get_mouse_position()
 	inventory_moved = false
 	drag_anchor = Vector2i.ZERO
 
 func _input(event: InputEvent) -> void:
-	if mode != "play" or not dragging_from_inventory:
+	if mode != "play" or not (dragging_from_inventory or dragging):
 		return
 	if event is InputEventMouseMotion:
-		if event.position.distance_to(inventory_start) > 18.0:
+		if dragging_from_inventory and event.position.distance_to(inventory_start) > 18.0:
 			inventory_moved = true
-		if inventory_moved:
-			show_preview(cell_at(event.position))
+		if dragging or inventory_moved:
+			show_preview(cell_at(event.position)-drag_anchor)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		var should_place := dragging or inventory_moved
+		var target := cell_at(event.position)-drag_anchor
+		dragging = false
 		dragging_from_inventory = false
-		if inventory_moved:
-			remove_preview()
-			place_at(cell_at(event.position))
-			get_viewport().set_input_as_handled()
+		inventory_moved = false
+		remove_preview()
+		# Defer until GUI has received the release, so no button sticks.
+		if should_place:
+			place_at.call_deferred(target)
 
 func select_piece(id: int) -> void:
-	selected = id
-	rotated = board.placed[id].rot if board.placed.has(id) else false
+	if selected != id:
+		selected = id
+		rotated = board.placed[id].rot if board.placed.has(id) else false
 	var sz: Vector2i = board.size_of(id,rotated)
 	status.text = "%s  #%d  ·  %d × %d" % [t(19),id+1,sz.x,sz.y]
-	refresh_inventory()
+	update_inventory()
 
 func rotate_selected() -> void:
 	if selected < 0: return
 	rotated = not rotated
 	var sz: Vector2i = board.size_of(selected,rotated)
 	status.text = "%s  #%d  ·  %d × %d" % [t(7),selected+1,sz.x,sz.y]
+	update_inventory()
 	if board.placed.has(selected):
 		var p: Vector2i = board.placed[selected].pos
 		if board.put(selected,p,rotated):
@@ -534,6 +576,7 @@ func rotate_selected() -> void:
 			refresh_inventory()
 		else:
 			rotated = not rotated
+			update_inventory()
 			status.text = t(18)
 
 func return_selected() -> void:
@@ -564,34 +607,33 @@ func cell_at(screen: Vector2) -> Vector2i:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if mode != "play": return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			var cell := cell_at(event.position)
-			drag_anchor = Vector2i.ZERO
-			if selected < 0:
-				for id in board.placed:
-					var p: Dictionary = board.placed[id]
-					if Rect2i(p.pos,board.size_of(id,p.rot)).has_point(cell):
-						select_piece(id)
-						drag_anchor = cell - Vector2i(p.pos)
-						break
-			dragging = selected >= 0
-			if dragging: show_preview(cell-drag_anchor)
-		elif dragging:
-			dragging = false
-			remove_preview()
-			place_at(cell_at(event.position)-drag_anchor)
-	elif event is InputEventMouseMotion and dragging:
-		show_preview(cell_at(event.position)-drag_anchor)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		var cell := cell_at(event.position)
+		drag_anchor = Vector2i.ZERO
+		if selected < 0:
+			for id in board.placed:
+				var p: Dictionary = board.placed[id]
+				if Rect2i(p.pos,board.size_of(id,p.rot)).has_point(cell):
+					select_piece(id)
+					drag_anchor = cell - Vector2i(p.pos)
+					break
+		dragging = selected >= 0
+		if dragging: show_preview(cell-drag_anchor)
 
 func remove_preview() -> void:
+	last_preview_id = -1
 	if is_instance_valid(preview):
 		world.remove_child(preview)
 		preview.queue_free()
 		preview = null
 
 func show_preview(cell: Vector2i) -> void:
+	if last_preview_id==selected and last_preview_cell==cell and last_preview_rot==rotated:
+		return
 	remove_preview()
+	last_preview_id = selected
+	last_preview_cell = cell
+	last_preview_rot = rotated
 	if selected < 0 or cell.x < -1 or cell.y < -1 or cell.x > int(board.level.w) or cell.y > int(board.level.h): return
 	var sz: Vector2i = board.size_of(selected,rotated)
 	var color := Color("64d6a3") if board.accepts(selected,cell,rotated) else Color("ed8f80")
@@ -604,7 +646,7 @@ func show_preview(cell: Vector2i) -> void:
 		model(preview,board.level.items[selected],sz,Vector3(0,0.065,0),rotated)
 
 func place_at(cell: Vector2i) -> void:
-	if selected < 0: return
+	if mode != "play" or selected < 0: return
 	if not board.put(selected,cell,rotated):
 		status.text = t(18)
 		return
@@ -633,6 +675,7 @@ func show_hint() -> void:
 			select_piece(id)
 			var p: Dictionary = solver.placed[id]
 			rotated = p.rot
+			update_inventory()
 			var sz: Vector2i = board.size_of(id,p.rot)
 			if is_instance_valid(hint_node):
 				world.remove_child(hint_node)
