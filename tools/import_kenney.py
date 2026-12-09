@@ -1,0 +1,97 @@
+"""Import a small allowlist from the official Kenney CC0 archives.
+No arbitrary archive extraction or unrelated assets. Record exact provenance.
+"""
+import hashlib, io, json, re, subprocess, tempfile, zipfile
+from pathlib import Path, PurePosixPath
+ROOT=Path(__file__).resolve().parents[1]
+OUT=ROOT/'assets'/'kenney'
+PACKS={
+ 'furniture':'https://kenney.nl/media/pages/assets/furniture-kit/440e0608a4-1677580847/kenney_furniture-kit.zip',
+ 'food':'https://kenney.nl/media/pages/assets/food-kit/83086fa91c-1719418518/kenney_food-kit.zip'
+}
+WANTED={
+ 'spoon':('food',['utensilspoon','spoon']),
+ 'fork':('food',['utensilfork','fork']),
+ 'knife':('food',['utensilknife','knife']),
+ 'whisk':('food',['whisk']),
+ 'bowl':('food',['bowl','bowlround','dishbowl']),
+ 'cup':('food',['cup','mug','cupcoffee','glass']),
+ 'juice':('food',['juice','drinkjuice','juicebox','cartonjuice','drinkcarton']),
+ 'milk':('food',['milk','milkbottle','milkcarton','cartonmilk']),
+ 'jar':('food',['jar','jamjar','jarjam','jamhoney','jarhoney']),
+ 'fruit':('food',['apple','applegreen','applered','orange','pear','banana']),
+ 'cheese':('food',['cheese','cheesewedge']),
+ 'box':('furniture',['box','cardboardbox','boxclosed','boxsmall']),
+ 'fridge':('furniture',['kitchenfridge','fridge','refrigerator']),
+ 'cabinet':('furniture',['kitchencabinet','kitchencabinetdrawer','kitchencabinetlower','cabinet','dresser']),
+ 'wardrobe':('furniture',['wardrobe','cabinet','dresser','closet']),
+ 'plant':('furniture',['pottedplant','plant','plantpot']),
+ 'lamp':('furniture',['lamptable','lamp','lampfloor']),
+ 'books':('furniture',['books','bookstack','book','bookcase','bookshelf']),
+ 'shirt':('furniture',['shirt','clothes','clothingshirt']),
+ 'towel':('furniture',['towel','towels']),
+ 'shoe':('furniture',['shoe','shoes']),
+ 'hat':('furniture',['hat']),
+ 'bag':('furniture',['bag','backpack','suitcase']),
+}
+def norm(x): return re.sub('[^a-z0-9]','',x.lower())
+def inside(name):
+    p=PurePosixPath(name)
+    if p.is_absolute() or '..' in p.parts or '\\' in name: raise ValueError(name)
+    return p
+def choose(models, aliases):
+    for a in aliases:
+        exact=[n for n in models if norm(PurePosixPath(n).stem)==a]
+        if exact: return sorted(exact,key=lambda n:(not n.lower().endswith('.glb'),len(n),n))[0]
+    for a in aliases:
+        if len(a)<4: continue
+        hits=[n for n in models if norm(PurePosixPath(n).stem).startswith(a) and not any(x in norm(PurePosixPath(n).stem) for x in ('beer','wine','alcohol','cocktail'))]
+        if hits: return sorted(hits,key=lambda n:(not n.lower().endswith('.glb'),len(n),n))[0]
+    return None
+def main():
+    OUT.mkdir(parents=True,exist_ok=True)
+    manifest={}; report={'license':'CC0-1.0','creator':'Kenney','packs':{},'models':{},'missing':[]}
+    for pack,url in PACKS.items():
+        with tempfile.TemporaryDirectory() as td:
+            archive=Path(td)/'pack.zip'
+            subprocess.run(['curl','-fL','--retry','3','--connect-timeout','20','--max-time','180',url,'-o',str(archive)],check=True)
+            payload=archive.read_bytes()
+        report['packs'][pack]={'url':url,'sha256':hashlib.sha256(payload).hexdigest()}
+        with zipfile.ZipFile(io.BytesIO(payload)) as z:
+            names=[n for n in z.namelist() if not n.endswith('/')]
+            models=[n for n in names if n.lower().endswith(('.glb','.gltf')) and not n.startswith('__MACOSX/')]
+            print(pack,'model candidates:',len(models),flush=True)
+            if not models: raise RuntimeError('No GLTF or GLB models in '+pack)
+            for kind,(p,aliases) in WANTED.items():
+                if p!=pack: continue
+                chosen=choose(models,aliases)
+                if not chosen:
+                    report['missing'].append(kind)
+                    continue
+                original=inside(chosen)
+                base=OUT/pack
+                dest=base/Path(*original.parts)
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                data=z.read(chosen)
+                dest.write_bytes(data)
+                if dest.suffix.lower()=='.gltf':
+                    doc=json.loads(data)
+                    # GLTF external resources live alongside the original model.
+                    for record in doc.get('buffers',[])+doc.get('images',[]):
+                        uri=record.get('uri','')
+                        if not uri or uri.startswith('data:'): continue
+                        from urllib.parse import unquote
+                        dependency=inside(str(original.parent/PurePosixPath(unquote(uri))))
+                        target=base/Path(*dependency.parts)
+                        target.parent.mkdir(parents=True,exist_ok=True)
+                        target.write_bytes(z.read(str(dependency)))
+                path='res://'+dest.relative_to(ROOT).as_posix()
+                manifest[kind]=path
+                report['models'][kind]={'archive_file':chosen,'path':path,'sha256':hashlib.sha256(data).hexdigest()}
+                print(kind,'->',chosen,flush=True)
+    (ROOT/'data'/'model_manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    (ROOT/'data'/'model_provenance.json').write_text(json.dumps(report,indent=2)+'\n')
+    print('Imported',len(manifest),'model mappings; missing:',report['missing'],flush=True)
+    if len(manifest)<7 or not any(k in manifest for k in ('fridge','cabinet','wardrobe')) or not any(k in manifest for k in ('fruit','milk','juice','cheese')):
+        raise RuntimeError('Insufficient licensed external asset coverage')
+if __name__=='__main__': main()

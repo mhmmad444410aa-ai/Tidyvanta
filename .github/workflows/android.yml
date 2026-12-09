@@ -63,11 +63,15 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           SETTINGS
+      - name: Import licensed external models
+        run: python3 tools/import_kenney.py
       - name: Import and validate scripts
         run: |
           set -o pipefail
           godot --headless --editor --path . --import 2>&1 | tee /tmp/import.log
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/import.log
+      - name: Verify imported 3D models
+        run: godot --headless --path . --script res://tests/test_assets.gd
       - name: Test puzzle engine
         run: godot --headless --path . --script res://tests/test_board.gd
       - name: Smoke test main scene
@@ -87,7 +91,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Tidyvanta-UI-screenshots
-          path: build/screenshots/
+          path: |
+            build/screenshots/
+            data/model_provenance.json
           if-no-files-found: ignore
       - name: Export test APK (debug signed, not for stores)
         env:

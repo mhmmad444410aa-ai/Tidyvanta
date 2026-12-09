@@ -1,5 +1,8 @@
 extends Node3D
 const Board = preload("res://scripts/board.gd")
+const AssetLibrary = preload("res://scripts/asset_library.gd")
+var assets := AssetLibrary.new()
+var materials: Dictionary = {}
 const SAVE = "user://progress.json"
 const PALETTE = [Color("eb9b79"),Color("80b9ad"),Color("f0cd78"),Color("9c9bc8"),Color("83a8d1"),Color("e7b2bd")]
 const LANG = {
@@ -30,6 +33,10 @@ var completed: Array = []
 var audio: AudioStreamPlayer
 var actions: Array = []
 var moves := 0
+var drag_anchor := Vector2i.ZERO
+var dragging_from_inventory := false
+var inventory_start := Vector2.ZERO
+var inventory_moved := false
 
 func _ready() -> void:
 	var file := FileAccess.open("res://data/levels.json", FileAccess.READ)
@@ -41,10 +48,10 @@ func _ready() -> void:
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("d6e4de")
+	environment.background_color = Color("dbe8e4")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("fff3db")
-	environment.ambient_light_energy = 0.46
+	environment.ambient_light_energy = 0.57
 	env.environment = environment
 	add_child(env)
 	var sun := DirectionalLight3D.new()
@@ -52,6 +59,11 @@ func _ready() -> void:
 	sun.light_energy = 0.88
 	sun.shadow_enabled = true
 	add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-30,135,0)
+	fill.light_color = Color("d7eafc")
+	fill.light_energy = 0.24
+	add_child(fill)
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
@@ -183,9 +195,15 @@ func button(parent: Control, value: String, callback: Callable, height: int=58) 
 	b.add_theme_color_override("font_hover_color",Color.WHITE)
 	b.add_theme_color_override("font_pressed_color",Color.WHITE)
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	b.add_theme_stylebox_override("normal",style(Color("28645e"),15))
-	b.add_theme_stylebox_override("hover",style(Color("397e75"),15))
-	b.add_theme_stylebox_override("pressed",style(Color("194b47"),15))
+	var normal := style(Color("28645e"),22)
+	normal.shadow_size = 4
+	normal.shadow_offset = Vector2(0,3)
+	normal.shadow_color = Color(0.10,0.25,0.20,0.25)
+	normal.set_border_width_all(2)
+	normal.border_color = Color("397d72")
+	b.add_theme_stylebox_override("normal",normal)
+	b.add_theme_stylebox_override("hover",style(Color("397e75"),22))
+	b.add_theme_stylebox_override("pressed",style(Color("194b47"),22))
 	b.add_theme_stylebox_override("disabled",style(Color("b5c3bd"),15))
 	b.pressed.connect(callback)
 	parent.add_child(b)
@@ -199,23 +217,53 @@ func row(parent: Control) -> HBoxContainer:
 
 func show_home() -> void:
 	mode = "home"
+	dragging = false
+	dragging_from_inventory = false
 	clear_world()
 	clear_ui()
-	var p := panel(Rect2(22,28,676,0))
-	label(p,"TIDYVANTA",52)
-	label(p,t(0),30)
-	label(p,t(1),26)
+	cam.size = 8.3
+	var hero := panel(Rect2(22,24,676,80))
+	label(hero,"TIDYVANTA",48)
+	label(hero,t(0),27)
+	var bar := ProgressBar.new()
+	bar.max_value = 12
+	bar.value = completed.size()
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 12
+	bar.add_theme_stylebox_override("background",style(Color("dce7dc"),8))
+	bar.add_theme_stylebox_override("fill",style(Color("78a987"),8))
+	hero.add_child(bar)
+	label(hero,"%02d / 12" % completed.size(),20)
+	make_home_scene()
+	var p := panel(Rect2(22,730,676,80))
+	label(p,t(1),27)
 	for i in range(3):
 		var idx := i*4
-		button(p,t(i+2),func(): show_levels(idx),78)
-	button(p,t(20),daily,65)
+		var room := button(p,t(i+2),func(): show_levels(idx),70)
+		room.add_theme_font_size_override("font_size",26)
+	button(p,t(20),daily,60)
 	var r := row(p)
-	button(r,t(15),show_language)
-	button(r,t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound)
-	label(p,"%d / 12" % completed.size(),24)
-	box(world,Vector3(0,-0.2,2.6),Vector3(5.1,0.3,3.1),Color("a97b56"))
-	for i in range(5):
-		model(world,{"kind":["cup","jar","shirt","shoe","box"][i],"color":i},Vector2i(1,1),Vector3(-2+i,0.1,2.5))
+	button(r,t(15),show_language,56)
+	button(r,t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,56)
+
+func make_home_scene() -> void:
+	box(world,Vector3(0,-0.5,0),Vector3(6.5,0.6,4.2),Color("b98f6b"))
+	box(world,Vector3(0,-0.17,0),Vector3(6.2,0.12,4.0),Color("f2e5d0"))
+	for i in range(3):
+		var stand := Node3D.new()
+		world.add_child(stand)
+		stand.position = Vector3(-1.95+i*1.95,0,-0.55)
+		var kind: String = ["cabinet","fridge","wardrobe"][i]
+		var fitted := assets.attach(kind,stand,Vector2(1.75,1.5),2.0)
+		if fitted == null:
+			box(stand,Vector3(0,0.7,0),Vector3(1.35,1.4,1.1),Color("a1c1b4").lerp(Color("d5ad88"),float(i)/2.0))
+			box(stand,Vector3(0,0.65,0.58),Vector3(0.1,0.55,0.12),Color("f7e5c3"))
+	for i in range(4):
+		model(world,{"kind":["bowl","fruit","jar","cup"][i],"color":i},Vector2i(1,1),Vector3(-1.65+i*1.1,0.0,1.25))
+	var plant := Node3D.new()
+	world.add_child(plant)
+	plant.position = Vector3(2.6,0,-1.5)
+	assets.attach("plant",plant,Vector2(0.65,0.65),1.0)
 
 func daily() -> void:
 	var day := Time.get_date_dict_from_system()
@@ -251,6 +299,8 @@ func show_levels(start: int) -> void:
 	button(p,t(10),show_home)
 
 func start_level(idx: int) -> void:
+	cam.size = 8.3
+	dragging_from_inventory = false
 	level_index = idx
 	mode = "play"
 	selected = -1
@@ -287,7 +337,17 @@ func build_world() -> void:
 	var w := float(board.level.w)
 	var h := float(board.level.h)
 	var theme_name: String = board.level.theme
-	var frame_color: Color = {"drawer":Color("a77e56"),"fridge":Color("82aeb6"),"closet":Color("c89f7a")}[theme_name]
+	var frame_color: Color = {"drawer":Color("b78f6b"),"fridge":Color("82aeb6"),"closet":Color("c89f7a")}[theme_name]
+	# Decorative objects behind the board, never inside its logical cells.
+	var decor := Node3D.new()
+	world.add_child(decor)
+	decor.position = Vector3(-w/2+0.45,-0.36,-h/2-0.92)
+	var kind: String = {"drawer":"cabinet","fridge":"fridge","closet":"wardrobe"}[theme_name]
+	assets.attach(kind,decor,Vector2(1.05,0.85),1.35)
+	var accent := Node3D.new()
+	world.add_child(accent)
+	accent.position = Vector3(w/2-0.35,-0.36,-h/2-0.95)
+	assets.attach("plant",accent,Vector2(0.65,0.65),0.95)
 	box(world,Vector3(0,-0.42,0),Vector3(w+1.25,0.6,h+1.25),frame_color.darkened(0.12))
 	box(world,Vector3(0,-0.16,0),Vector3(w+0.45,0.28,h+0.45),frame_color)
 	for y in range(int(h)):
@@ -308,9 +368,13 @@ func build_world() -> void:
 		box(world,Vector3(0,-0.12,h/2+0.4),Vector3(1.2,0.16,0.14),Color("e4c6a4"))
 
 func mat(c: Color) -> StandardMaterial3D:
+	var key := c.to_html()
+	if materials.has(key):
+		return materials[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 0.82
+	materials[key] = m
 	return m
 
 func mesh(parent: Node3D, shape: Mesh, pos: Vector3, c: Color) -> MeshInstance3D:
@@ -342,7 +406,7 @@ func sphere(parent: Node3D,pos: Vector3,scale_value: Vector3,c: Color) -> MeshIn
 	node.scale = scale_value
 	return node
 
-func model(parent: Node3D,item: Dictionary,sz: Vector2i, pos: Vector3) -> Node3D:
+func model(parent: Node3D,item: Dictionary,sz: Vector2i, pos: Vector3,turn: bool = false) -> Node3D:
 	var n := Node3D.new()
 	parent.add_child(n)
 	n.position = pos
@@ -350,7 +414,14 @@ func model(parent: Node3D,item: Dictionary,sz: Vector2i, pos: Vector3) -> Node3D
 	box(n,Vector3(0,0.035,0),Vector3(sz.x-0.13,0.07,sz.y-0.13),c.darkened(0.23))
 	var body := Node3D.new()
 	n.add_child(body)
-	body.scale = Vector3(float(sz.x)*0.86,1,float(sz.y)*0.86)
+	var base_size := Vector2(float(sz.y),float(sz.x)) if turn else Vector2(sz)
+	if turn:
+		body.rotation.y = PI/2.0
+	var fitted := assets.attach(str(item.kind),body,base_size*0.82,0.85)
+	if fitted != null:
+		body.position.y = 0.075
+		return n
+	body.scale = Vector3(base_size.x*0.86,1,base_size.y*0.86)
 	match item.kind:
 		"spoon","fork","knife","whisk":
 			var steel := Color("bfcbd0")
@@ -414,8 +485,33 @@ func refresh_inventory() -> void:
 		b.add_theme_stylebox_override("normal",normal)
 		b.add_theme_stylebox_override("hover",normal)
 		b.tooltip_text = str(item.kind)+" %d×%d" % [int(item.w),int(item.h)]
+		b.button_down.connect(func(): begin_inventory_drag(id))
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	progress.text = t(13)+"  %d / %d   ·   %d" % [board.placed.size(),board.level.items.size(),moves]
+
+func begin_inventory_drag(id: int) -> void:
+	if mode != "play": return
+	selected = id
+	rotated = board.placed[id].rot if board.placed.has(id) else false
+	dragging_from_inventory = true
+	inventory_start = get_viewport().get_mouse_position()
+	inventory_moved = false
+	drag_anchor = Vector2i.ZERO
+
+func _input(event: InputEvent) -> void:
+	if mode != "play" or not dragging_from_inventory:
+		return
+	if event is InputEventMouseMotion:
+		if event.position.distance_to(inventory_start) > 18.0:
+			inventory_moved = true
+		if inventory_moved:
+			show_preview(cell_at(event.position))
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		dragging_from_inventory = false
+		if inventory_moved:
+			remove_preview()
+			place_at(cell_at(event.position))
+			get_viewport().set_input_as_handled()
 
 func select_piece(id: int) -> void:
 	selected = id
@@ -457,7 +553,7 @@ func render_pieces() -> void:
 		var p: Dictionary = board.placed[id]
 		var sz: Vector2i = board.size_of(id,p.rot)
 		var pos := board_origin()+Vector3(p.pos.x+sz.x*0.5,0.08,p.pos.y+sz.y*0.5)
-		pieces[id] = model(world,board.level.items[id],sz,pos)
+		pieces[id] = model(world,board.level.items[id],sz,pos,p.rot)
 
 func cell_at(screen: Vector2) -> Vector2i:
 	var origin := cam.project_ray_origin(screen)
@@ -471,20 +567,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			var cell := cell_at(event.position)
+			drag_anchor = Vector2i.ZERO
 			if selected < 0:
 				for id in board.placed:
 					var p: Dictionary = board.placed[id]
 					if Rect2i(p.pos,board.size_of(id,p.rot)).has_point(cell):
 						select_piece(id)
+						drag_anchor = cell - Vector2i(p.pos)
 						break
 			dragging = selected >= 0
-			if dragging: show_preview(cell)
+			if dragging: show_preview(cell-drag_anchor)
 		elif dragging:
 			dragging = false
 			remove_preview()
-			place_at(cell_at(event.position))
+			place_at(cell_at(event.position)-drag_anchor)
 	elif event is InputEventMouseMotion and dragging:
-		show_preview(cell_at(event.position))
+		show_preview(cell_at(event.position)-drag_anchor)
 
 func remove_preview() -> void:
 	if is_instance_valid(preview):
@@ -497,7 +595,13 @@ func show_preview(cell: Vector2i) -> void:
 	if selected < 0 or cell.x < -1 or cell.y < -1 or cell.x > int(board.level.w) or cell.y > int(board.level.h): return
 	var sz: Vector2i = board.size_of(selected,rotated)
 	var color := Color("64d6a3") if board.accepts(selected,cell,rotated) else Color("ed8f80")
-	preview = box(world,board_origin()+Vector3(cell.x+sz.x*0.5,0.095,cell.y+sz.y*0.5),Vector3(sz.x-0.08,0.05,sz.y-0.08),color)
+	var center := board_origin()+Vector3(cell.x+sz.x*0.5,0.095,cell.y+sz.y*0.5)
+	preview = Node3D.new()
+	world.add_child(preview)
+	preview.position = center
+	box(preview,Vector3.ZERO,Vector3(sz.x-0.08,0.05,sz.y-0.08),color)
+	if board.accepts(selected,cell,rotated):
+		model(preview,board.level.items[selected],sz,Vector3(0,0.065,0),rotated)
 
 func place_at(cell: Vector2i) -> void:
 	if selected < 0: return

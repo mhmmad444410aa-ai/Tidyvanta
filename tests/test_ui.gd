@@ -92,6 +92,12 @@ func run() -> void:
 		await settle()
 		check(game.mode=="win","Completion failed")
 		verify_screen("win")
+	for level_id in [4,8]:
+		game.start_level(level_id)
+		await settle()
+		verify_screen("room_%d" % level_id)
+		game.show_hint()
+		check(game.selected>=0,"Room hint failed")
 	for locale in ["ar","pt_BR","ru","tr"]:
 		game.locale = locale
 		game.show_home()
