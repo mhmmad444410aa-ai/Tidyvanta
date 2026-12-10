@@ -54,7 +54,7 @@ func verify_screen(name: String) -> void:
 	for b in buttons:
 		check(b.is_visible_in_tree() and b.size.x > 20 and b.size.y > 20,name+" invalid button "+b.text)
 		var stylebox := b.get_theme_stylebox("normal")
-		check(stylebox is StyleBoxTexture and stylebox.texture != null,name+" missing reference skin "+b.text)
+		check(stylebox is StyleBoxTexture and (stylebox as StyleBoxTexture).texture != null,name+" missing reference skin "+b.text)
 		var r := b.get_global_rect()
 		check(bounds.grow(2).encloses(r),name+" button outside viewport: "+b.text)
 	var img := root.get_texture().get_image()

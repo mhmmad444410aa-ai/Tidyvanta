@@ -470,7 +470,7 @@ func home_room(parent: Control, rect: Rect2, kind: String, title: String, action
 	var b := premium_button(parent,rect,title,action,"cream_tile","",27,false)
 	picture(b,kind,Rect2(8,8,rect.size.x-16,rect.size.y-85),true)
 	text_at(b,title,Rect2(5,rect.size.y-76,rect.size.x-10,47),27,INK)
-	var badge := picture(b,"check",Rect2(rect.size.x*0.5-17,rect.size.y-32,34,31))
+	var badge := picture(b,"play_button",Rect2(rect.size.x*0.5-17,rect.size.y-32,34,31))
 	badge.modulate = Color(0.94,1.0,0.94)
 	entrance(b,delay)
 	return b
@@ -669,11 +669,11 @@ func build_world() -> void:
 	var h := float(board.level.h)
 	var room: String = board.level.theme
 	var frame_color: Color = {"drawer":Color("efc99c"),"fridge":Color("d2e7e1"),"closet":Color("d8b993")}[room]
-	var wood := material_skin("wood",frame_color,room!="fridge")
+	var wood := material_skin("enamel" if room=="fridge" else "wood",frame_color,room=="drawer")
 	var rim := material_skin("rim",frame_color.lightened(0.18))
-	var floor_mat := material_skin("floor",Color("77907d"),true)
+	var floor_mat := material_skin("floor",Color("77907d"),room!="closet")
 	var brass := material_skin("brass",Color("d8ad60"),false,0.72)
-	var base_mat := material_skin("base",frame_color.darkened(0.18),room!="fridge")
+	var base_mat := material_skin("base",frame_color.darkened(0.18),room=="drawer")
 	# A separate large 3D surface grounds the drawer; no 2D screenshot covers the play area.
 	var floor_mesh := PlaneMesh.new()
 	floor_mesh.size = Vector2(26,26)
