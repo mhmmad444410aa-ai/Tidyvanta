@@ -10,7 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       GODOT_VERSION: 4.7.2
     steps:
@@ -68,11 +68,22 @@ jobs:
           SETTINGS
       - name: Import licensed external models
         run: python3 tools/import_kenney.py
+      - name: Import high-resolution CC0 stage materials
+        run: python3 tools/import_premium_materials.py
       - name: Import and validate scripts
         run: |
           set -o pipefail
           godot --headless --editor --path . --import 2>&1 | tee /tmp/import.log
           ! grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Can't open file from path|Failed to load texture" /tmp/import.log
+      - name: Render real 3D inventory artwork
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          timeout 150s xvfb-run -a -s "-screen 0 1024x1600x24" env LIBGL_ALWAYS_SOFTWARE=1 godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/render_item_icons.gd 2>&1 | tee /tmp/item-art.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/item-art.log
+          godot --headless --editor --path . --import 2>&1 | tee /tmp/art-import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/art-import.log
       - name: Verify imported 3D models
         run: godot --headless --path . --script res://tests/test_assets.gd
       - name: Test puzzle engine
@@ -85,9 +96,7 @@ jobs:
       - name: Render and test actual UI
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y xvfb libgl1-mesa-dri
-          timeout 120s xvfb-run -a -s "-screen 0 1024x1600x24" env LIBGL_ALWAYS_SOFTWARE=1 godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 432x960 --script res://tests/test_ui.gd 2>&1 | tee /tmp/ui.log
+          timeout 180s xvfb-run -a -s "-screen 0 1024x1600x24" env LIBGL_ALWAYS_SOFTWARE=1 godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 432x960 --script res://tests/test_ui.gd 2>&1 | tee /tmp/ui.log
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/ui.log
       - name: Upload visual test evidence
         if: always()
@@ -97,6 +106,8 @@ jobs:
           path: |
             build/screenshots/
             data/model_provenance.json
+            data/premium_materials.json
+            assets/premium/items/
           if-no-files-found: ignore
       - name: Export test APK (debug signed, not for stores)
         env:
@@ -108,6 +119,7 @@ jobs:
           test -s build/Tidyvanta-test.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs build/Tidyvanta-test.apk | tee build/test-certificate.txt
           sha256sum build/Tidyvanta-test.apk > build/test-checksum.sha256
+          python3 -c 'import os; n=os.path.getsize("build/Tidyvanta-test.apk"); print("Actual APK size: %.2f MB" % (n/1000000)); open("build/apk-size.txt","w").write(str(n)+" bytes\\n"); print("100 MB target:", "met" if n>=100000000 else "not met")'
       - name: Optional production signing
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

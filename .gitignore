@@ -9,3 +9,7 @@ data/model_manifest.json
 data/model_provenance.json
 
 assets/original/
+
+assets/premium/materials/
+assets/premium/items/
+data/premium_materials.json

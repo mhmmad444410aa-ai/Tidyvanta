@@ -14,7 +14,7 @@ func _initialize() -> void:
 func settle() -> void:
 	await process_frame
 	await process_frame
-	await create_timer(0.30).timeout
+	await create_timer(0.62).timeout
 	await RenderingServer.frame_post_draw
 
 func collect_buttons(n: Node, buttons: Array[Button]) -> void:
@@ -53,6 +53,8 @@ func verify_screen(name: String) -> void:
 	var bounds := root.get_visible_rect()
 	for b in buttons:
 		check(b.is_visible_in_tree() and b.size.x > 20 and b.size.y > 20,name+" invalid button "+b.text)
+		var stylebox := b.get_theme_stylebox("normal")
+		check(stylebox is StyleBoxTexture and stylebox.texture != null,name+" missing reference skin "+b.text)
 		var r := b.get_global_rect()
 		check(bounds.grow(2).encloses(r),name+" button outside viewport: "+b.text)
 	var img := root.get_texture().get_image()
@@ -64,9 +66,9 @@ func verify_screen(name: String) -> void:
 		for x in range(0,img.get_width(),4):
 			var c := img.get_pixel(x,y)
 			total += 1
-			if c.r < 0.24 and c.g > 0.30 and c.g < 0.60 and c.b > 0.22 and c.b < 0.58 and c.g-c.r > 0.13:
+			if c.r > 0.55 and c.g > 0.32 and c.r-c.b > 0.16 and c.g-c.b > 0.07:
 				count += 1
-	check(count > total*0.005,name+" no visible teal UI pixels")
+	check(count > total*0.005,name+" no visible warm gold reference-art pixels")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/screenshots"))
 	check(img.save_png("res://build/screenshots/"+name+".png")==OK,"Screenshot write failed")
 
@@ -97,13 +99,19 @@ func run() -> void:
 	game.show_home()
 	await settle()
 	verify_screen("home")
+	var hero: TextureRect = game.ui.get_node("Hero")
+	check(hero.texture != null and hero.texture.resource_path.ends_with("hero.webp"),"Actual reference hero not installed")
 	check(game.world.get_child_count()==0 and not game.world.visible,"Home must be fully 2D")
 	await click_button(find_button("Drawer"))
+	verify_screen("levels")
 	check(find_button("Level 01")!=null,"Room navigation failed")
 	await click_button(find_button("Level 01"))
 	check(game.mode=="play","Start level button did not navigate")
 	if game.mode=="play":
 		verify_screen("play")
+		for item_button in game.inventory_buttons.values():
+			var thumb: TextureRect = item_button.get_node("RealItemPreview")
+			check(thumb.texture != null and thumb.texture.resource_path.begins_with("res://assets/premium/items/"),"Item thumbnail must be actual rendered 3D model")
 		verify_large_board()
 		check(game.world.visible and game.world.get_child_count()>0,"Gameplay must remain real 3D")
 		game.show_hint()
@@ -167,5 +175,9 @@ func run() -> void:
 		game.show_home()
 		await settle()
 		verify_screen("home_"+locale)
+		game.start_level(3)
+		await settle()
+		verify_large_board()
+		verify_screen("play_"+locale)
 	print("Rendered UI checks: %d failures" % failures)
 	quit(1 if failures else 0)

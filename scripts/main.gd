@@ -21,7 +21,7 @@ var world: Node3D
 var cam: Camera3D
 var ui: Control
 var status: Label
-var inventory: VBoxContainer
+var inventory: Control
 var progress: Label
 var hint_node: Node3D
 var preview: Node3D
@@ -41,8 +41,26 @@ var last_preview_cell := Vector2i(-999,-999)
 var last_preview_id := -1
 var last_preview_rot := false
 var inventory_buttons: Dictionary = {}
-var play_header: PanelContainer
-var play_tray: PanelContainer
+var play_header: Panel
+var play_tray: Panel
+var stage_bar: ProgressBar
+var premium_textures: Dictionary = {}
+var surface_materials: Dictionary = {}
+var surface_manifest: Dictionary = {}
+var release_position := Vector3.ZERO
+var release_id := -1
+var hidden_piece := -1
+const CREAM := Color("fff0d2")
+const INK := Color("203f2e")
+const GOLD := Color("e3b75a")
+const PREMIUM := "res://assets/premium/"
+const EXTRA = {
+	"en":["Progress","Settings","All rooms","Textures: Poly Haven • Kenney","Sound on","Sound off"],
+	"ar":["التقدّم","الإعدادات","جميع الغرف","الخامات: Poly Haven • Kenney","الصوت مفعّل","الصوت متوقف"],
+	"pt_BR":["Progresso","Configurações","Todos os ambientes","Texturas: Poly Haven • Kenney","Som ligado","Som desligado"],
+	"ru":["Прогресс","Настройки","Все комнаты","Текстуры: Poly Haven • Kenney","Звук включён","Звук выключен"],
+	"tr":["İlerleme","Ayarlar","Tüm odalar","Dokular: Poly Haven • Kenney","Ses açık","Ses kapalı"]
+}
 const MotionTweens = preload("res://addons/tidy_motion/tweens_selected.gd")
 const MotionConfetti = preload("res://addons/tidy_motion/confetti_selected.gd")
 const MotionShader = preload("res://addons/tidy_motion/transition.gdshader")
@@ -64,25 +82,30 @@ func _ready() -> void:
 		push_error("Missing puzzle data")
 		return
 	levels = JSON.parse_string(file.get_as_text())
+	if FileAccess.file_exists("res://data/premium_materials.json"):
+		var source := FileAccess.open("res://data/premium_materials.json",FileAccess.READ)
+		var parsed: Variant = JSON.parse_string(source.get_as_text())
+		if parsed is Dictionary:
+			surface_manifest = parsed.get("stages",{})
 	load_progress()
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("dbe8e4")
+	environment.background_color = Color("294b38")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("fff3db")
-	environment.ambient_light_energy = 0.57
+	environment.ambient_light_energy = 0.64
 	env.environment = environment
 	add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55,-30,0)
-	sun.light_energy = 0.88
+	sun.light_energy = 1.0
 	sun.shadow_enabled = true
 	add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-30,135,0)
 	fill.light_color = Color("d7eafc")
-	fill.light_energy = 0.24
+	fill.light_energy = 0.36
 	add_child(fill)
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -131,7 +154,7 @@ func layout_ui() -> void:
 	var design := Vector2(720,1280)
 	ui.size = design
 	ui.position = (get_viewport().get_visible_rect().size - design) * 0.5
-	if mode == "play":
+	if mode == "play" or mode == "win":
 		finish_play_layout.call_deferred()
 
 # The board is framed in the actual space between the two HUD panels.
@@ -158,11 +181,9 @@ func projected_board_bounds(padding: float = 0.0, height: float = 0.08) -> Rect2
 	return bounds
 
 func fit_play_area() -> void:
-	if mode != "play" or board == null or not is_instance_valid(play_header) or not is_instance_valid(play_tray):
+	if mode not in ["play","win"] or board == null or not is_instance_valid(play_header) or not is_instance_valid(play_tray):
 		return
 	var view := get_viewport().get_visible_rect()
-	play_header.position = Vector2(18.0,16.0)
-	play_tray.position = Vector2(18.0,900.0)
 	var target := play_area()
 	# No horizontal yaw: use nearly all screen width while preserving 3D depth.
 	cam.position = Vector3(0,12,5.5)
@@ -201,7 +222,7 @@ func animate_button(b: Button) -> void:
 
 func _process(delta: float) -> void:
 	if mode == "play" and is_instance_valid(preview):
-		var weight := 1.0-exp(-24.0*delta)
+		var weight := 1.0-exp(-32.0*delta)
 		preview.position = preview.position.lerp(preview_target,weight)
 
 func create_click() -> AudioStreamWAV:
@@ -237,6 +258,10 @@ func save_progress() -> void:
 		f.store_string(JSON.stringify({"locale":locale,"completed":completed,"sound":sound_enabled}))
 
 func clear_ui() -> void:
+	inventory_buttons.clear()
+	play_header = null
+	play_tray = null
+	stage_bar = null
 	for child in ui.get_children():
 		ui.remove_child(child)
 		child.queue_free()
@@ -251,96 +276,204 @@ func clear_world() -> void:
 	settle_tweens.clear()
 	piece_rotations.clear()
 	pieces.clear()
+	surface_materials.clear()
+	materials.clear()
+	release_id = -1
+	hidden_piece = -1
 	preview_model = null
 	preview_marker = null
 	hint_node = null
 	preview = null
 	last_preview_id = -1
 
+# -------- Premium 2.5D UI: original reference raster artwork + live controls --------
+func extra(i: int) -> String:
+	return EXTRA[locale][i]
+
+func premium_texture(kind: String) -> Texture2D:
+	if premium_textures.has(kind):
+		return premium_textures[kind]
+	var path := PREMIUM+kind+".webp"
+	if ResourceLoader.exists(path):
+		var tex := load(path) as Texture2D
+		if tex != null:
+			premium_textures[kind] = tex
+		return tex
+	return null
+
+func icon_texture(kind: String) -> Texture2D:
+	var path := "res://assets/premium/items/"+kind+".png"
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	path = "res://assets/ui/"+kind+".svg"
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	return null
+
+func skin(kind: String, tint: Color = Color.WHITE, margin: float = 0.0) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = premium_texture(kind)
+	s.modulate_color = tint
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		s.set_texture_margin(side,margin)
+		s.set_content_margin(side,0.0)
+	return s
+
 func style(bg: Color, radius: int = 20) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.set_corner_radius_all(radius)
-	s.content_margin_left = 18
-	s.content_margin_right = 18
-	s.content_margin_top = 8
-	s.content_margin_bottom = 8
 	return s
 
-func panel(rect: Rect2) -> VBoxContainer:
-	var p := PanelContainer.new()
-	ui.add_child(p)
-	p.position = rect.position
-	p.custom_minimum_size = Vector2(rect.size.x,maxf(rect.size.y,80.0))
-	p.size = p.custom_minimum_size
-	var surface := style(Color("fcf9f1"),24)
-	surface.shadow_color = Color(0.12,0.25,0.22,0.22)
-	surface.shadow_size = 7
-	surface.shadow_offset = Vector2(0,4)
-	surface.set_border_width_all(2)
-	surface.border_color = Color("dcb77a")
-	p.add_theme_stylebox_override("panel",surface)
-	p.mouse_filter = Control.MOUSE_FILTER_STOP
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation",10)
-	p.add_child(v)
-	return v
+func picture(parent: Control, kind: String, rect: Rect2, stretch: bool = false) -> TextureRect:
+	var image := TextureRect.new()
+	image.name = "Art_"+kind
+	image.texture = premium_texture(kind)
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_SCALE if stretch else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(image)
+	image.position = rect.position
+	image.size = rect.size
+	return image
 
-func label(parent: Control, value: String, font_size: int=26) -> Label:
+func plate(parent: Control, rect: Rect2, kind: String = "cream_tile") -> Panel:
+	var p := Panel.new()
+	p.name = "PremiumPanel"
+	p.add_theme_stylebox_override("panel",skin(kind,Color.WHITE,18.0))
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	parent.add_child(p)
+	p.position = rect.position
+	p.size = rect.size
+	return p
+
+func text_at(parent: Control, value: String, rect: Rect2, font_size: int = 25, color: Color = INK) -> Label:
 	var l := Label.new()
 	l.text = value
 	l.add_theme_font_size_override("font_size",font_size)
-	l.add_theme_color_override("font_color",Color("244b47"))
+	l.add_theme_color_override("font_color",color)
+	l.add_theme_color_override("font_shadow_color",Color(0.12,0.18,0.12,0.2) if color==CREAM else Color.TRANSPARENT)
+	l.add_theme_constant_override("shadow_offset_y",2)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.clip_text = true
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
+	l.position = rect.position
+	l.size = rect.size
 	return l
 
-func button(parent: Control, value: String, callback: Callable, height: int=58) -> Button:
+func set_button_skin(b: Button, kind: String, margin: float = 0.0) -> void:
+	b.add_theme_stylebox_override("normal",skin(kind,Color.WHITE,margin))
+	b.add_theme_stylebox_override("hover",skin(kind,Color(1.08,1.06,1.03),margin))
+	b.add_theme_stylebox_override("pressed",skin(kind,Color(0.82,0.86,0.78),margin))
+	b.add_theme_stylebox_override("disabled",skin(kind,Color(0.68,0.69,0.66),margin))
+	b.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
+
+func button_motion(b: Button, down: bool) -> void:
+	if not is_instance_valid(b) or not b.is_inside_tree():
+		return
+	if b.has_meta("premium_motion"):
+		var old: Tween = b.get_meta("premium_motion")
+		if old != null and old.is_valid():
+			old.kill()
+	b.pivot_offset = b.size*0.5
+	var tw := b.create_tween()
+	b.set_meta("premium_motion",tw)
+	if down:
+		tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b,"scale",Vector2.ONE*0.94,0.075)
+	else:
+		tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b,"scale",Vector2.ONE,0.19)
+
+# A native Button owns each hit area; art and labels do not swallow input.
+# Its text remains available for accessibility and the automation tests.
+func premium_button(parent: Control, rect: Rect2, title: String, callback: Callable, kind: String = "green_button", visible_text: String = "", font_size: int = 25, show_text: bool = true) -> Button:
 	var b := Button.new()
-	b.text = value
-	b.custom_minimum_size.y = height
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size",23)
-	b.add_theme_color_override("font_color",Color.WHITE)
-	b.add_theme_color_override("font_hover_color",Color.WHITE)
-	b.add_theme_color_override("font_pressed_color",Color.WHITE)
-	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var normal := style(Color("305c43"),22)
-	normal.shadow_size = 4
-	normal.shadow_offset = Vector2(0,3)
-	normal.shadow_color = Color(0.10,0.25,0.20,0.25)
-	normal.set_border_width_all(2)
-	normal.border_color = Color("e9c47c")
-	b.add_theme_stylebox_override("normal",normal)
-	b.add_theme_stylebox_override("hover",style(Color("397e75"),22))
-	b.add_theme_stylebox_override("pressed",style(Color("194b47"),22))
-	b.add_theme_stylebox_override("disabled",style(Color("b5c3bd"),15))
-	b.pressed.connect(func(): animate_button(b))
-	b.pressed.connect(callback)
+	b.text = title
+	b.tooltip_text = title
+	b.clip_text = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for c in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color"]:
+		b.add_theme_color_override(c,Color.TRANSPARENT)
+	b.add_theme_font_size_override("font_size",18)
+	var margin := 18.0 if kind in ["cream_tile","gold_tile"] else 0.0
+	set_button_skin(b,kind,margin)
 	parent.add_child(b)
+	b.position = rect.position
+	b.size = rect.size
+	b.pivot_offset = rect.size*0.5
+	if show_text:
+		var color := CREAM if kind=="green_button" else INK
+		var caption := text_at(b,title if visible_text.is_empty() else visible_text,Rect2(10,0,rect.size.x-20,rect.size.y),font_size,color)
+		caption.name = "Caption"
+	b.button_down.connect(func(): button_motion(b,true))
+	b.button_up.connect(func(): button_motion(b,false))
+	b.pressed.connect(callback)
 	return b
 
-func row(parent: Control) -> HBoxContainer:
-	var r := HBoxContainer.new()
-	r.add_theme_constant_override("separation",8)
-	parent.add_child(r)
-	return r
+func toolbar_button(parent: Control, rect: Rect2, title: String, callback: Callable, art: String, caption: bool = true) -> Button:
+	var b := premium_button(parent,rect,title,callback,"cream_tile","",22,false)
+	var h := rect.size.y-30.0 if caption else rect.size.y-8.0
+	picture(b,art,Rect2(6,3,rect.size.x-12,h))
+	if caption:
+		text_at(b,title,Rect2(4,rect.size.y-31,rect.size.x-8,27),20,INK)
+	return b
 
-func menu_background() -> void:
+func entrance(c: Control, delay: float = 0.0) -> void:
+	c.pivot_offset = c.size*0.5
+	c.scale = Vector2.ONE*0.91
+	c.modulate.a = 0.0
+	var tw := c.create_tween().set_parallel(true)
+	tw.tween_property(c,"modulate:a",1.0,0.18).set_delay(delay)
+	tw.tween_property(c,"scale",Vector2.ONE,0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(delay)
+
+func make_progress(parent: Control, rect: Rect2, maximum: int, value: int) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.min_value = 0
+	bar.max_value = maxi(1,maximum)
+	bar.value = value
+	bar.show_percentage = false
+	var back := style(Color("cfb589"),12)
+	back.set_border_width_all(2)
+	back.border_color = Color("fff1c9")
+	var fill := style(Color("78ab37"),12)
+	fill.set_border_width_all(2)
+	fill.border_color = Color("bce46c")
+	bar.add_theme_stylebox_override("background",back)
+	bar.add_theme_stylebox_override("fill",fill)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(bar)
+	bar.position = rect.position
+	bar.size = rect.size
+	return bar
+
+func menu_background(with_hero: bool = true) -> void:
 	var bg := ColorRect.new()
 	bg.name = "MenuBackground"
-	bg.color = Color("f0f5ee")
+	bg.color = Color("284734")
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(bg)
 	bg.position = Vector2(-2000,-2000)
 	bg.size = Vector2(4720,5280)
+	picture(ui,"green_surface",Rect2(0,0,720,1280),true)
+	if with_hero:
+		var hero := picture(ui,"hero",Rect2(0,0,720,510),true)
+		hero.name = "Hero"
+	picture(ui,"wood_surface",Rect2(0,1108,720,172),true)
 
-func icon_texture(kind: String) -> Texture2D:
-	var path := "res://assets/ui/"+kind+".svg"
-	if ResourceLoader.exists(path):
-		return load(path) as Texture2D
-	return null
+func home_room(parent: Control, rect: Rect2, kind: String, title: String, action: Callable, delay: float) -> Button:
+	var b := premium_button(parent,rect,title,action,"cream_tile","",27,false)
+	picture(b,kind,Rect2(8,8,rect.size.x-16,rect.size.y-85),true)
+	text_at(b,title,Rect2(5,rect.size.y-76,rect.size.x-10,47),27,INK)
+	var badge := picture(b,"check",Rect2(rect.size.x*0.5-17,rect.size.y-32,34,31))
+	badge.modulate = Color(0.94,1.0,0.94)
+	entrance(b,delay)
+	return b
 
 func show_home() -> void:
 	mode = "home"
@@ -350,42 +483,39 @@ func show_home() -> void:
 	world.hide()
 	clear_ui()
 	menu_background()
-	var heading := panel(Rect2(22,22,676,80))
-	label(heading,"TIDYVANTA",54)
-	label(heading,t(0),26)
-	var hero := TextureRect.new()
-	hero.texture = icon_texture("home_hero")
-	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	hero.position = Vector2(30,168)
-	hero.size = Vector2(660,297)
-	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(hero)
-	var p := panel(Rect2(22,472,676,80))
-	label(p,t(1),28)
+	var summary := plate(ui,Rect2(84,485,552,97),"green_button")
+	picture(summary,"medal",Rect2(15,5,68,83))
+	text_at(summary,extra(0),Rect2(91,7,240,38),27,CREAM)
+	text_at(summary,"%02d / %02d" % [completed.size(),levels.size()],Rect2(343,7,176,38),29,CREAM)
+	make_progress(summary,Rect2(103,53,405,25),levels.size(),completed.size())
 	for i in range(3):
 		var idx := i*4
 		var kind: String = ["drawer","fridge","closet"][i]
-		var room := button(p,t(i+2),func(): show_levels(idx),100)
-		room.icon = icon_texture(kind)
-		room.expand_icon = true
-		room.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		room.add_theme_constant_override("icon_max_width",78)
-		room.add_theme_font_size_override("font_size",29)
-		room.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var bar := ProgressBar.new()
-	bar.max_value = levels.size()
-	bar.value = completed.size()
-	bar.show_percentage = false
-	bar.custom_minimum_size.y = 14
-	bar.add_theme_stylebox_override("background",style(Color("dce7dc"),8))
-	bar.add_theme_stylebox_override("fill",style(Color("78a987"),8))
-	p.add_child(bar)
-	label(p,"%02d / %02d" % [completed.size(),levels.size()],21)
-	button(p,t(20),daily,64)
-	var r := row(p)
-	button(r,t(15),show_language,62)
-	button(r,t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,62)
+		var x := 19.0+float(i)*230.0
+		if locale=="ar": x = 479.0-float(i)*230.0
+		home_room(ui,Rect2(x,611,222,302),kind,t(i+2),func(): show_levels(idx),0.065*float(i))
+	var daily_button := premium_button(ui,Rect2(112,940,496,105),t(20),daily,"gold_button","",32,false)
+	picture(daily_button,"daily",Rect2(10,-3,92,104))
+	text_at(daily_button,t(20),Rect2(112,0,350,105),31,INK)
+	entrance(daily_button,0.17)
+	toolbar_button(ui,Rect2(110,1093,156,133),extra(1),show_settings,"settings")
+	toolbar_button(ui,Rect2(282,1093,156,133),t(15),show_language,"language")
+	toolbar_button(ui,Rect2(454,1093,156,133),t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,"sound")
+	reveal_screen()
+
+func show_settings() -> void:
+	mode = "home"
+	clear_world()
+	world.hide()
+	clear_ui()
+	menu_background()
+	var p := plate(ui,Rect2(45,414,630,555))
+	text_at(p,extra(1),Rect2(20,20,590,70),39,INK)
+	toolbar_button(p,Rect2(72,110,220,160),t(15),show_language,"language")
+	toolbar_button(p,Rect2(338,110,220,160),extra(4) if sound_enabled else extra(5),toggle_sound,"sound")
+	text_at(p,extra(3),Rect2(24,300,582,52),20,INK)
+	text_at(p,"Tidyvanta 0.5.0",Rect2(25,357,580,45),22,INK)
+	premium_button(p,Rect2(65,425,500,90),t(10),show_home)
 	reveal_screen()
 
 func daily() -> void:
@@ -398,16 +528,21 @@ func toggle_sound() -> void:
 	show_home()
 
 func show_language() -> void:
+	mode = "home"
 	clear_world()
 	world.hide()
 	clear_ui()
 	menu_background()
-	var p := panel(Rect2(45,165,630,0))
-	label(p,t(15),38)
+	var p := plate(ui,Rect2(45,373,630,697))
+	text_at(p,t(15),Rect2(15,16,600,78),38,INK)
+	var i := 0
 	for lang in LANG:
 		var code: String = lang
-		button(p,{"en":"English","ar":"العربية","pt_BR":"Português","ru":"Русский","tr":"Türkçe"}[lang],func(): choose_language(code),75)
-	button(p,t(25),show_home)
+		var title: String = {"en":"English","ar":"العربية","pt_BR":"Português","ru":"Русский","tr":"Türkçe"}[lang]
+		premium_button(p,Rect2(48,107+i*91,534,78),title,func(): choose_language(code),"gold_button" if locale==code else "green_button")
+		i += 1
+	premium_button(p,Rect2(48,575,534,87),t(25),show_home)
+	reveal_screen()
 
 func choose_language(code: String) -> void:
 	locale = code
@@ -419,16 +554,34 @@ func show_levels(start: int) -> void:
 	clear_world()
 	world.hide()
 	clear_ui()
-	menu_background()
-	var p := panel(Rect2(30,100,660,0))
-	label(p,t(2+int(start/4)),38)
-	for i in range(start,start+4):
-		var idx := i
-		button(p,t(5)+" %02d" % (i+1)+("  ✓" if completed.has(i+1) else ""),func(): start_level(idx),88)
-	button(p,t(10),show_home)
+	menu_background(false)
+	picture(ui,"hero",Rect2(0,0,720,300),true)
+	var head_panel := plate(ui,Rect2(95,233,530,80),"gold_button")
+	text_at(head_panel,extra(2),Rect2(12,0,506,80),36,INK)
+	for group in range(3):
+		var y := 339.0+group*232.0
+		var frame := plate(ui,Rect2(18,y,684,216),"gold_tile" if group==int(start/4) else "cream_tile")
+		var kind: String = ["drawer","fridge","closet"][group]
+		picture(frame,kind,Rect2(8,12,148,141),true)
+		text_at(frame,t(group+2),Rect2(7,155,150,51),21,INK)
+		for j in range(4):
+			var idx := group*4+j
+			var done: bool = completed.has(idx+1)
+			var title := t(5)+" %02d" % (idx+1)
+			var b := premium_button(frame,Rect2(166+j*126,40,119,136),title,func(): start_level(idx),"gold_tile" if done else "cream_tile","",23,false)
+			text_at(b,"%02d" % (idx+1),Rect2(0,8,119,68),38,INK)
+			if done:
+				picture(b,"star",Rect2(39,78,41,41))
+			else:
+				text_at(b,"▶",Rect2(3,76,113,46),23,INK)
+			entrance(b,0.025*float(idx))
+	toolbar_button(ui,Rect2(90,1096,160,134),t(10),show_home,"home")
+	toolbar_button(ui,Rect2(280,1096,160,134),t(20),daily,"daily")
+	toolbar_button(ui,Rect2(470,1096,160,134),extra(1),show_settings,"settings")
 	reveal_screen()
 
 func start_level(idx: int) -> void:
+	if idx<0 or idx>=levels.size(): return
 	cam.size = 8.3
 	dragging_from_inventory = false
 	level_index = idx
@@ -443,74 +596,118 @@ func start_level(idx: int) -> void:
 	clear_ui()
 	board = Board.new(levels[idx])
 	build_world()
-	var p := panel(Rect2(18,16,684,80))
-	play_header = p.get_parent() as PanelContainer
-	var r := row(p)
-	button(r,t(10),show_home,52)
-	button(r,t(9),func(): start_level(level_index),52)
-	var info := row(p)
-	var stage := label(info,t(5)+" %02d / 12" % (idx+1),24)
-	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stage.autowrap_mode = TextServer.AUTOWRAP_OFF
-	stage.clip_text = true
-	stage.custom_minimum_size.y = 32
-	progress = label(info,"",21)
-	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	progress.autowrap_mode = TextServer.AUTOWRAP_OFF
-	progress.clip_text = true
-	progress.custom_minimum_size.y = 32
-	var bottom := panel(Rect2(18,900,684,80))
-	play_tray = bottom.get_parent() as PanelContainer
-	status = label(bottom,t(6),20)
-	status.autowrap_mode = TextServer.AUTOWRAP_OFF
-	status.clip_text = true
-	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	status.custom_minimum_size.y = 32
-	inventory = VBoxContainer.new()
-	inventory.add_theme_constant_override("separation",6)
-	bottom.add_child(inventory)
-	var commands := row(bottom)
-	button(commands,t(7),rotate_selected,58)
-	button(commands,t(8),return_selected,58)
-	button(commands,t(17),show_hint,58)
+	play_header = plate(ui,Rect2(16,16,688,112))
+	play_header.name = "PlayHeader"
+	toolbar_button(play_header,Rect2(9,8,84,91),t(10),show_home,"home",false)
+	toolbar_button(play_header,Rect2(97,8,84,91),t(9),func(): start_level(level_index),"reset",false)
+	text_at(play_header,t(5)+" %02d / %02d" % [idx+1,levels.size()],Rect2(184,9,285,47),29,INK)
+	progress = text_at(play_header,"",Rect2(184,60,285,36),21,INK)
+	stage_bar = make_progress(play_header,Rect2(472,39,197,27),board.level.items.size(),0)
+	var tray_height := 246.0 if board.level.items.size()<=4 else 326.0
+	play_tray = plate(ui,Rect2(16,1264.0-tray_height,688,tray_height))
+	play_tray.name = "PlayTray"
+	status = text_at(play_tray,t(6),Rect2(14,8,660,38),20,INK)
+	inventory = Control.new()
+	inventory.name = "ItemTray"
+	inventory.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	play_tray.add_child(inventory)
+	inventory.position = Vector2(14,48)
+	inventory.size = Vector2(660,92 if board.level.items.size()<=4 else 172)
+	var bottom_y := tray_height-91.0
+	toolbar_button(play_tray,Rect2(12,bottom_y,213,78),t(7),rotate_selected,"rotate")
+	toolbar_button(play_tray,Rect2(237,bottom_y,213,78),t(8),return_selected,"return")
+	toolbar_button(play_tray,Rect2(462,bottom_y,213,78),t(17),show_hint,"hint")
 	refresh_inventory()
-	# Wait for actual container layout; the previous fixed target overlapped the HUD.
 	fit_play_area.call_deferred()
 	finish_play_layout.call_deferred()
 	reveal_screen(true)
 
 func finish_play_layout() -> void:
 	await get_tree().process_frame
-	if mode == "play":
+	if mode in ["play","win"]:
 		fit_play_area()
 
 func board_origin() -> Vector3:
 	return Vector3(-float(board.level.w)*0.5,0,-float(board.level.h)*0.5)
 
+# -------- Real 3D, new materials and frame; same board cells and zone logic --------
+func material_skin(key: String, color: Color, stage: bool = false, metallic: float = 0.0) -> StandardMaterial3D:
+	var id := key+color.to_html()
+	if surface_materials.has(id):
+		return surface_materials[id]
+	var mat3 := StandardMaterial3D.new()
+	mat3.albedo_color = color
+	mat3.roughness = 0.58 if stage else 0.68
+	mat3.metallic = metallic
+	var maps: Dictionary = surface_manifest.get(str(level_index+1),{})
+	if stage and not maps.is_empty():
+		var diff: String = maps.get("diffuse","")
+		var normal: String = maps.get("normal","")
+		var rough: String = maps.get("rough","")
+		if not diff.is_empty() and ResourceLoader.exists(diff):
+			mat3.albedo_texture = load(diff) as Texture2D
+		if not normal.is_empty() and ResourceLoader.exists(normal):
+			mat3.normal_enabled = true
+			mat3.normal_texture = load(normal) as Texture2D
+			mat3.normal_scale = 0.46
+		if not rough.is_empty() and ResourceLoader.exists(rough):
+			mat3.roughness_texture = load(rough) as Texture2D
+			mat3.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	if mat3.albedo_texture == null and key in ["wood","floor"]:
+		mat3.albedo_texture = premium_texture("wood_grain")
+	mat3.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	surface_materials[id] = mat3
+	return mat3
+
+func skin_box(pos: Vector3, size3: Vector3, material: StandardMaterial3D) -> MeshInstance3D:
+	var b := box(world,pos,size3,Color.WHITE)
+	b.material_override = material
+	return b
+
 func build_world() -> void:
 	var w := float(board.level.w)
 	var h := float(board.level.h)
-	var theme_name: String = board.level.theme
-	var frame_color: Color = {"drawer":Color("b78f6b"),"fridge":Color("82aeb6"),"closet":Color("c89f7a")}[theme_name]
-	# Keep decoration inside the compact frame so the playable grid dominates.
-	box(world,Vector3(0,-0.36,0),Vector3(w+0.62,0.42,h+0.62),frame_color.darkened(0.12))
-	box(world,Vector3(0,-0.16,0),Vector3(w+0.45,0.28,h+0.45),frame_color)
+	var room: String = board.level.theme
+	var frame_color: Color = {"drawer":Color("efc99c"),"fridge":Color("d2e7e1"),"closet":Color("d8b993")}[room]
+	var wood := material_skin("wood",frame_color,room!="fridge")
+	var rim := material_skin("rim",frame_color.lightened(0.18))
+	var floor_mat := material_skin("floor",Color("77907d"),true)
+	var brass := material_skin("brass",Color("d8ad60"),false,0.72)
+	var base_mat := material_skin("base",frame_color.darkened(0.18),room!="fridge")
+	# A separate large 3D surface grounds the drawer; no 2D screenshot covers the play area.
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(26,26)
+	var ground := mesh(world,floor_mesh,Vector3(0,-0.69,0),Color.WHITE)
+	ground.material_override = floor_mat
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	skin_box(Vector3(0,-0.37,0),Vector3(w+0.62,0.42,h+0.62),base_mat)
+	skin_box(Vector3(0,-0.17,0),Vector3(w+0.44,0.28,h+0.44),wood)
 	for y in range(int(h)):
 		for x in range(int(w)):
 			var zone: String = board.level.zones[y][x]
-			var color: Color = Color("e9dfc6") if zone=="." else (Color("d2e7dc") if zone=="A" else Color("efd9cc"))
-			box(world,board_origin()+Vector3(x+0.5,-0.01,y+0.5),Vector3(0.96,0.08,0.96),color)
+			var color: Color = Color("f2deb6") if zone=="." else (Color("b9d6b2") if zone=="A" else Color("e9b4a1"))
+			if room=="fridge" and zone==".": color = Color("dce9e3")
+			var cell := skin_box(board_origin()+Vector3(x+0.5,-0.015,y+0.5),Vector3(0.965,0.075,0.965),material_skin("cell",color,room=="closet"))
+			cell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for z in [-h/2-0.12,h/2+0.12]:
-		box(world,Vector3(0,0.17,z),Vector3(w+0.5,0.44,0.2),frame_color)
+		skin_box(Vector3(0,0.17,z),Vector3(w+0.5,0.44,0.2),wood)
+		skin_box(Vector3(0,0.402,z),Vector3(w+0.5,0.055,0.215),rim)
 	for x in [-w/2-0.12,w/2+0.12]:
-		box(world,Vector3(x,0.17,0),Vector3(0.2,0.44,h),frame_color)
-	if theme_name=="fridge":
-		box(world,Vector3(0,0.29,-h/2-0.12),Vector3(w+0.5,0.55,0.18),frame_color.lightened(0.25))
-	elif theme_name=="closet":
-		box(world,Vector3(0,0.29,-h/2-0.12),Vector3(w+0.5,0.55,0.18),frame_color.lightened(0.15))
-		box(world,Vector3(0,0.58,-h/2-0.12),Vector3(w+0.38,0.09,0.09),Color("a18a69"))
-	else:
-		box(world,Vector3(0,-0.12,h/2+0.25),Vector3(1.2,0.16,0.12),Color("e4c6a4"))
+		skin_box(Vector3(x,0.17,0),Vector3(0.2,0.44,h),wood)
+		skin_box(Vector3(x,0.402,0),Vector3(0.215,0.055,h),rim)
+	if room=="fridge":
+		skin_box(Vector3(0,0.29,-h/2-0.12),Vector3(w+0.5,0.55,0.18),rim)
+		skin_box(Vector3(0,0.57,-h/2-0.12),Vector3(w+0.46,0.035,0.18),material_skin("cold_trim",Color("8ad3d8")))
+	elif room=="closet":
+		skin_box(Vector3(0,0.29,-h/2-0.12),Vector3(w+0.5,0.55,0.18),wood)
+		skin_box(Vector3(0,0.58,-h/2-0.12),Vector3(w+0.38,0.09,0.09),brass)
+	# Brass drawer handle with two mounts. Real 3D geometry, not a UI image.
+	var handle_z := h/2+0.27
+	for x in [-0.48,0.48]:
+		skin_box(Vector3(x,-0.15,handle_z-0.03),Vector3(0.13,0.17,0.13),brass)
+	var handle := cylinder(world,Vector3(0,-0.15,handle_z),0.065,1.10,Color("d8ad60"))
+	handle.rotation_degrees.z = 90
+	handle.material_override = brass
 
 func mat(c: Color) -> StandardMaterial3D:
 	var key := c.to_html()
@@ -556,15 +753,14 @@ func model(parent: Node3D,item: Dictionary,sz: Vector2i, pos: Vector3,turn: bool
 	parent.add_child(n)
 	n.position = pos
 	var c: Color = PALETTE[int(item.color)%PALETTE.size()]
-	box(n,Vector3(0,0.035,0),Vector3(sz.x-0.13,0.07,sz.y-0.13),c.darkened(0.23))
 	var body := Node3D.new()
 	n.add_child(body)
 	var base_size := Vector2(float(sz.y),float(sz.x)) if turn else Vector2(sz)
 	if turn:
 		body.rotation.y = PI/2.0
-	var fitted := assets.attach(str(item.kind),body,base_size*0.82,0.85)
+	var fitted := assets.attach(str(item.kind),body,base_size*0.90,0.85)
 	if fitted != null:
-		body.position.y = 0.075
+		body.position.y = 0.015
 		return n
 	body.scale = Vector3(base_size.x*0.86,1,base_size.y*0.86)
 	match item.kind:
@@ -608,24 +804,31 @@ func model(parent: Node3D,item: Dictionary,sz: Vector2i, pos: Vector3,turn: bool
 
 func refresh_inventory() -> void:
 	if not is_instance_valid(inventory): return
+	if inventory_buttons.size()==board.level.items.size():
+		update_inventory()
+		return
 	for child in inventory.get_children():
 		inventory.remove_child(child)
 		child.queue_free()
 	inventory_buttons.clear()
-	var strip: HBoxContainer
 	for i in range(board.level.items.size()):
-		if i % 4 == 0:
-			strip = row(inventory)
 		var id := i
 		var item: Dictionary = board.level.items[i]
-		var b := button(strip,"",func(): pass,76)
+		var x := float(i%4)*166.0
+		var y := float(int(i/4))*82.0
+		var b := premium_button(inventory,Rect2(x,y,158,78),"",func(): pass,"cream_tile","",17,false)
 		b.name = "Piece_%d" % id
-		b.icon = icon_texture(str(item.kind))
-		b.expand_icon = true
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.add_theme_constant_override("icon_max_width",45)
-		b.add_theme_font_size_override("font_size",17)
+		var image := TextureRect.new()
+		image.name = "RealItemPreview"
+		image.texture = icon_texture(str(item.kind))
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(image)
+		image.position = Vector2(7,1)
+		image.size = Vector2(93,76)
+		var caption := text_at(b,"",Rect2(99,12,55,50),17,INK)
+		caption.name = "Caption"
 		b.button_down.connect(func(): begin_inventory_drag(id))
 		inventory_buttons[i] = b
 	update_inventory()
@@ -633,21 +836,16 @@ func refresh_inventory() -> void:
 func update_inventory() -> void:
 	for id in inventory_buttons:
 		var b: Button = inventory_buttons[id]
-		var item: Dictionary = board.level.items[id]
 		var turn: bool = rotated if selected==id else (board.placed[id].rot if board.placed.has(id) else false)
 		var sz: Vector2i = board.size_of(id,turn)
 		b.text = "%d×%d" % [sz.x,sz.y] + (" ✓" if board.placed.has(id) else "")
-		var normal := style(PALETTE[int(item.color)].darkened(0.52 if selected==id else 0.35),12)
-		normal.content_margin_left = 4
-		normal.content_margin_right = 4
-		normal.content_margin_top = 4
-		normal.content_margin_bottom = 4
-		if selected==id:
-			normal.set_border_width_all(3)
-			normal.border_color = Color("fff2bb")
-		b.add_theme_stylebox_override("normal",normal)
-		b.add_theme_stylebox_override("hover",normal)
+		var caption: Label = b.get_node("Caption")
+		caption.text = b.text
+		var art := "gold_tile" if selected==id else "cream_tile"
+		set_button_skin(b,art,18.0)
 	progress.text = t(13)+"  %d / %d   ·   %d" % [board.placed.size(),board.level.items.size(),moves]
+	if is_instance_valid(stage_bar):
+		stage_bar.value = board.placed.size()
 
 func begin_inventory_drag(id: int) -> void:
 	if mode != "play": return
@@ -664,13 +862,16 @@ func _input(event: InputEvent) -> void:
 		if dragging_from_inventory and event.position.distance_to(inventory_start) > 18.0:
 			inventory_moved = true
 		if dragging or inventory_moved:
-			show_preview(cell_at(event.position)-drag_anchor)
+			show_drag_preview(event.position)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		var should_place := dragging or inventory_moved
 		var target := cell_at(event.position)-drag_anchor
 		dragging = false
 		dragging_from_inventory = false
 		inventory_moved = false
+		if is_instance_valid(preview):
+			release_id = selected
+			release_position = preview.position
 		remove_preview()
 		# Defer until GUI has received the release, so no button sticks.
 		if should_place:
@@ -732,7 +933,7 @@ func render_pieces() -> void:
 		if settle_tweens.has(id):
 			settle_tweens[id].kill()
 			settle_tweens.erase(id)
-		var start := pos+Vector3(0,0.28,0)
+		var start := pos+Vector3(0,0.30,0)
 		if is_instance_valid(existing):
 			start = existing.position
 			if previous_turn != p.rot:
@@ -743,18 +944,32 @@ func render_pieces() -> void:
 			if previous_turn != p.rot:
 				existing.rotation.y = -PI/2.0 if p.rot else PI/2.0
 			pieces[id] = existing
+		if release_id==id:
+			existing.position = release_position+Vector3(0,0.13,0)
+			release_id = -1
 		piece_rotations[id] = p.rot
 		var tw := existing.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tw.tween_property(existing,"position",pos,0.19)
 		tw.parallel().tween_property(existing,"rotation:y",0.0,0.19)
 		settle_tweens[id] = tw
 
-func cell_at(screen: Vector2) -> Vector2i:
+func world_point(screen: Vector2) -> Vector3:
 	var origin := cam.project_ray_origin(screen)
 	var direction := cam.project_ray_normal(screen)
-	if abs(direction.y) < 0.001: return Vector2i(-100,-100)
-	var point := origin + direction*((0.08-origin.y)/direction.y)-board_origin()
+	if abs(direction.y) < 0.001: return Vector3(-100,0.08,-100)
+	return origin+direction*((0.08-origin.y)/direction.y)
+
+func cell_at(screen: Vector2) -> Vector2i:
+	var point := world_point(screen)-board_origin()
 	return Vector2i(floori(point.x),floori(point.z))
+
+func show_drag_preview(screen: Vector2) -> void:
+	if selected<0: return
+	var cell := cell_at(screen)-drag_anchor
+	var sz: Vector2i = board.size_of(selected,rotated)
+	var pointer := world_point(screen)
+	var follow := pointer+Vector3(float(sz.x)*0.5-float(drag_anchor.x)-0.5,0.015,float(sz.y)*0.5-float(drag_anchor.y)-0.5)
+	show_preview(cell,follow)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if mode != "play": return
@@ -776,35 +991,47 @@ func remove_preview() -> void:
 	if is_instance_valid(preview):
 		world.remove_child(preview)
 		preview.queue_free()
+	if is_instance_valid(preview_marker):
+		world.remove_child(preview_marker)
+		preview_marker.queue_free()
+	if hidden_piece>=0 and pieces.has(hidden_piece) and is_instance_valid(pieces[hidden_piece]):
+		pieces[hidden_piece].show()
+	hidden_piece = -1
 	preview = null
 	preview_model = null
 	preview_marker = null
 
-func show_preview(cell: Vector2i) -> void:
+func show_preview(cell: Vector2i, free_position: Vector3 = Vector3(INF,INF,INF)) -> void:
 	if selected < 0 or cell.x < -1 or cell.y < -1 or cell.x > int(board.level.w) or cell.y > int(board.level.h):
 		remove_preview()
 		return
 	var sz: Vector2i = board.size_of(selected,rotated)
 	var valid := board.accepts(selected,cell,rotated)
-	var color := Color("64d6a3") if valid else Color("ed8f80")
+	var color := Color("63d59c") if valid else Color("e77f72")
 	var center := board_origin()+Vector3(cell.x+sz.x*0.5,0.095,cell.y+sz.y*0.5)
 	if last_preview_id!=selected or last_preview_rot!=rotated or not is_instance_valid(preview):
 		remove_preview()
 		preview = Node3D.new()
 		world.add_child(preview)
 		preview.position = center
-		preview_marker = box(preview,Vector3.ZERO,Vector3(sz.x-0.08,0.05,sz.y-0.08),color)
-		preview_model = model(preview,board.level.items[selected],sz,Vector3(0,0.17,0),rotated)
+		preview_marker = box(world,center,Vector3(sz.x-0.08,0.035,sz.y-0.08),color)
+		preview_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		preview_model = model(preview,board.level.items[selected],sz,Vector3(0,0.19,0),rotated)
+		if pieces.has(selected) and is_instance_valid(pieces[selected]):
+			hidden_piece = selected
+			pieces[selected].hide()
 	last_preview_id = selected
 	last_preview_cell = cell
 	last_preview_rot = rotated
-	preview_target = center
+	preview_target = center if not free_position.is_finite() else free_position
 	preview_valid = valid
+	preview_marker.position = center
 	preview_marker.material_override = mat(color)
 
 func place_at(cell: Vector2i) -> void:
 	if mode != "play" or selected < 0: return
 	if not board.put(selected,cell,rotated):
+		release_id = -1
 		status.text = t(18)
 		return
 	moves += 1
@@ -848,34 +1075,32 @@ func win() -> void:
 	var f := FileAccess.open("user://last_replay.json",FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify({"level":level_index+1,"actions":actions}))
 	clear_ui()
-	var p := panel(Rect2(25,36,670,0))
-	label(p,t(11),39)
-	label(p,"%s · %02d · %d" % [t(5),level_index+1,moves],27)
-	var stars := row(p)
-	stars.alignment = BoxContainer.ALIGNMENT_CENTER
+	play_header = plate(ui,Rect2(18,17,684,226),"green_button")
+	play_header.name = "WinHeader"
+	picture(play_header,"medal",Rect2(15,8,110,136))
+	text_at(play_header,t(11),Rect2(125,14,535,76),36,CREAM)
+	text_at(play_header,"%s %02d  ·  %d" % [t(5),level_index+1,moves],Rect2(127,89,528,38),25,CREAM)
 	for i in range(3):
-		var star := TextureRect.new()
-		star.texture = icon_texture("star_gold")
-		star.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		star.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		star.custom_minimum_size = Vector2(88,88)
-		star.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stars.add_child(star)
-		star.pivot_offset = Vector2(44,44)
+		var star := picture(play_header,"star",Rect2(194+i*104,133,92,86))
+		star.pivot_offset = star.size*0.5
+		star.scale = Vector2.ZERO
 		var tw := star.create_tween()
-		tw.tween_interval(float(i)*0.065)
-		motion_tweens.add_appear(tw,star,{"duration":0.36})
+		tw.tween_interval(float(i)*0.095)
+		motion_tweens.add_appear(tw,star,{"duration":0.42})
 	var celebration := Node2D.new()
 	ui.add_child(celebration)
 	celebration.position = Vector2(360,290)
 	motion_confetti.burst(celebration)
-	var bottom := panel(Rect2(25,925,670,0))
-	label(bottom,t(14)+"  TV1-%02d" % (level_index+1),26)
-	button(bottom,t(21),func(): DisplayServer.clipboard_set("Tidyvanta TV1-%02d" % (level_index+1)))
-	var r := row(bottom)
-	button(r,t(23),func(): start_level(level_index))
-	button(r,t(12) if level_index<11 else t(10),next_level)
-	button(bottom,t(10),show_home)
+	play_tray = plate(ui,Rect2(18,961,684,303))
+	play_tray.name = "WinTray"
+	text_at(play_tray,extra(0)+"  %02d / %02d" % [completed.size(),levels.size()],Rect2(14,8,656,42),27,INK)
+	make_progress(play_tray,Rect2(73,57,538,24),levels.size(),completed.size())
+	premium_button(play_tray,Rect2(27,92,630,71),t(21),func(): DisplayServer.clipboard_set("Tidyvanta TV1-%02d" % (level_index+1)),"gold_button",t(14)+"  TV1-%02d" % (level_index+1),25)
+	toolbar_button(play_tray,Rect2(16,180,174,105),t(10),show_home,"home")
+	toolbar_button(play_tray,Rect2(202,180,174,105),t(23),func(): start_level(level_index),"reset")
+	premium_button(play_tray,Rect2(388,181,280,104),t(12) if level_index<11 else t(10),next_level,"gold_button","",32)
+	fit_play_area.call_deferred()
+	finish_play_layout.call_deferred()
 
 func next_level() -> void:
 	if level_index < levels.size()-1: start_level(level_index+1)
