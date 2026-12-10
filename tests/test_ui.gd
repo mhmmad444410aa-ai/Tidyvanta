@@ -112,8 +112,53 @@ func run() -> void:
 	await settle()
 	verify_screen("home")
 	var hero: TextureRect = game.ui.get_node("Hero")
-	check(hero.texture != null and hero.texture.resource_path.ends_with("hero.webp"),"Actual reference hero not installed")
+	check(hero.texture is AtlasTexture and (hero.texture as AtlasTexture).atlas.resource_path.ends_with("hero.webp"),"Actual reference hero not installed")
 	check(game.world.get_child_count()==0 and not game.world.visible,"Home must be fully 2D")
+	var home_cards: Array[Button] = [find_button("Drawer"),find_button("Fridge"),find_button("Closet")]
+	for i in range(home_cards.size()):
+		var b := home_cards[i]
+		check(b.size.x>=650 and b.size.y>=185,"Home room button too small")
+		if i>0:
+			check(home_cards[i-1].get_global_rect().end.y < b.get_global_rect().position.y,"Home rooms overlap")
+	var drawer := home_cards[0]
+	var fixed_rect := drawer.get_global_rect()
+	var press_event := InputEventMouseButton.new()
+	press_event.position = fixed_rect.get_center()
+	press_event.global_position = press_event.position
+	press_event.button_index = MOUSE_BUTTON_LEFT
+	press_event.pressed = true
+	root.push_input(press_event,true)
+	await create_timer(0.10).timeout
+	var visual: Control = drawer.get_node("ButtonVisual")
+	check(visual.scale.x<0.98,"Home button did not visibly compress")
+	check(drawer.get_global_rect()==fixed_rect,"Home hit target moved")
+	var release_event := press_event.duplicate() as InputEventMouseButton
+	release_event.pressed = false
+	root.push_input(release_event,true)
+	await settle()
+	check(find_button("Level 01")!=null,"Native home action did not navigate")
+	game.show_home()
+	await settle()
+	for room_title in ["Fridge","Closet"]:
+		await click_button(find_button(room_title))
+		check(find_button("Level 05")!=null and find_button("Level 09")!=null,"Room action failed: "+room_title)
+		game.show_home()
+		await settle()
+	await click_button(find_button("Settings"))
+	check(find_button("Home")!=null,"Settings action failed")
+	await click_button(find_button("Home"))
+	await click_button(find_button("Language"))
+	check(find_button("English")!=null,"Language action failed")
+	await click_button(find_button("English"))
+	var old_sound: bool = game.sound_enabled
+	await click_button(find_button("Sound"+(" ✓" if old_sound else " ×")))
+	check(game.sound_enabled!=old_sound,"Sound toggle failed")
+	await click_button(find_button("Sound"+(" ✓" if game.sound_enabled else " ×")))
+	check(game.sound_enabled==old_sound,"Sound restore failed")
+	await click_button(find_button("Daily challenge"))
+	check(game.mode=="play","Daily action failed")
+	game.show_home()
+	await settle()
 	await click_button(find_button("Drawer"))
 	verify_screen("levels")
 	check(find_button("Level 01")!=null,"Room navigation failed")

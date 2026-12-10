@@ -27,6 +27,7 @@ var hint_node: Node3D
 var preview: Node3D
 var pieces: Dictionary = {}
 var mode := "home"
+var home_action_pending := false
 var locale := "en"
 var sound_enabled := true
 var completed: Array = []
@@ -471,42 +472,138 @@ func menu_background(with_hero: bool = true) -> void:
 		hero.name = "Hero"
 	picture(ui,"wood_surface",Rect2(0,1108+h*0.35,720,172+h*0.15),true)
 
-func home_room(parent: Control, rect: Rect2, kind: String, title: String, action: Callable, delay: float) -> Button:
-	var b := premium_button(parent,rect,title,action,"cream_tile","",27,false)
-	picture(b,kind,Rect2(8,8,rect.size.x-16,rect.size.y-85),true)
-	text_at(b,title,Rect2(5,rect.size.y-76,rect.size.x-10,47),27,INK)
-	var badge := picture(b,"play_button",Rect2(rect.size.x*0.5-17,rect.size.y-32,34,31))
-	badge.modulate = Color(0.94,1.0,0.94)
-	entrance(b,delay)
+# Home-only controls. A fixed native Button owns the hit region.
+func home_press(b: Button, visual: Control, down: bool) -> void:
+	if b.has_meta("home_tween"):
+		var previous: Tween = b.get_meta("home_tween")
+		if previous != null and previous.is_valid():
+			previous.kill()
+	var tw := b.create_tween()
+	b.set_meta("home_tween",tw)
+	if down:
+		tw.tween_property(visual,"scale",Vector2.ONE*0.95,0.065).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(visual,"modulate",Color(0.90,0.90,0.90),0.065)
+	else:
+		tw.tween_property(visual,"scale",Vector2.ONE,0.055)
+		tw.parallel().tween_property(visual,"modulate",Color.WHITE,0.055)
+		tw.chain().tween_callback(func(): home_release_pulse(b,visual))
+
+func home_release_pulse(b: Button, visual: Control) -> void:
+	if not is_instance_valid(b) or not is_instance_valid(visual):
+		return
+	var tw := b.create_tween()
+	b.set_meta("home_tween",tw)
+	motion_tweens.add_pulse(tw,visual,{"amount":1.025,"duration":0.10})
+
+func home_action(b: Button, action: Callable) -> void:
+	if home_action_pending:
+		return
+	home_action_pending = true
+	if sound_enabled:
+		audio.play()
+	var tw := b.create_tween()
+	tw.tween_interval(0.165)
+	tw.tween_callback(func():
+		if is_instance_valid(b) and b.is_inside_tree():
+			action.call()
+	)
+
+func home_button(rect: Rect2, title: String, action: Callable, kind: String) -> Button:
+	var b := Button.new()
+	b.text = title
+	b.tooltip_text = title
+	b.clip_text = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color"]:
+		b.add_theme_color_override(key,Color.TRANSPARENT)
+	b.add_theme_font_size_override("font_size",18)
+	var texture := load("res://assets/ui/home_"+kind+".svg") as Texture2D
+	var transparent := StyleBoxTexture.new()
+	transparent.texture = texture
+	transparent.modulate_color = Color.TRANSPARENT
+	for key in ["normal","hover","pressed","disabled","focus"]:
+		b.add_theme_stylebox_override(key,transparent)
+	ui.add_child(b)
+	b.position = rect.position
+	b.size = rect.size
+	var visual := Control.new()
+	visual.name = "ButtonVisual"
+	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(visual)
+	visual.size = rect.size
+	visual.pivot_offset = rect.size*0.5
+	var art := TextureRect.new()
+	art.texture = texture
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_SCALE
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visual.add_child(art)
+	art.size = rect.size
+	b.button_down.connect(func(): home_press(b,visual,true))
+	b.button_up.connect(func(): home_press(b,visual,false))
+	b.pressed.connect(func(): home_action(b,action))
 	return b
+
+func home_room(rect: Rect2, kind: String, title: String, action: Callable) -> Button:
+	var b := home_button(rect,title,action,kind)
+	var visual: Control = b.get_node("ButtonVisual")
+	var height := rect.size.y
+	var image_size := minf(204.0,height-14.0)
+	picture(visual,kind,Rect2(16,(height-image_size)*0.5,image_size,image_size))
+	var label_x := image_size+25.0
+	text_at(visual,title,Rect2(label_x,8,rect.size.x-label_x-110,height-16),38,Color("403324"))
+	picture(visual,"play_button",Rect2(rect.size.x-103,(height-77)*0.5,77,77))
+	return b
+
+func home_utility(rect: Rect2, title: String, action: Callable, art: String) -> void:
+	var b := home_button(rect,title,action,"utility")
+	var visual: Control = b.get_node("ButtonVisual")
+	picture(visual,art,Rect2(9,5,rect.size.x-18,rect.size.y-42))
+	text_at(visual,title,Rect2(5,rect.size.y-37,rect.size.x-10,31),23,CREAM)
 
 func show_home() -> void:
 	mode = "home"
+	home_action_pending = false
 	dragging = false
 	dragging_from_inventory = false
 	clear_world()
 	world.hide()
 	clear_ui()
-	menu_background()
+	menu_background(false)
 	var h := extra_height()
-	var summary := plate(ui,Rect2(84,485-h*0.22,552,97),"green_button")
-	picture(summary,"medal",Rect2(15,5,68,83))
-	text_at(summary,extra(0),Rect2(91,7,240,38),27,CREAM)
-	text_at(summary,"%02d / %02d" % [completed.size(),levels.size()],Rect2(343,7,176,38),29,CREAM)
-	make_progress(summary,Rect2(103,53,405,25),levels.size(),completed.size())
+	var top := -h*0.5
+	var hero_height := 265.0+h*0.18
+	var hero := picture(ui,"hero",Rect2(0,top,720,hero_height),true)
+	hero.name = "Hero"
+	var original := premium_texture("hero")
+	if original != null:
+		var atlas := AtlasTexture.new()
+		atlas.atlas = original
+		atlas.region = Rect2(0,0,original.get_width(),original.get_height()*0.53)
+		hero.texture = atlas
+	var summary := plate(ui,Rect2(58,top+hero_height+5,604,76),"green_button")
+	picture(summary,"medal",Rect2(11,2,59,70))
+	text_at(summary,extra(0),Rect2(80,3,255,34),25,CREAM)
+	text_at(summary,"%02d / %02d" % [completed.size(),levels.size()],Rect2(380,3,190,34),26,CREAM)
+	make_progress(summary,Rect2(86,43,477,20),levels.size(),completed.size())
+	var card_height := 190.0+h*0.18
+	var card_y := top+hero_height+95.0
 	for i in range(3):
 		var idx := i*4
 		var kind: String = ["drawer","fridge","closet"][i]
-		var x := 19.0+float(i)*230.0
-		if locale=="ar": x = 479.0-float(i)*230.0
-		home_room(ui,Rect2(x,611-h*0.14,222,302+h*0.15),kind,t(i+2),func(): show_levels(idx),0.065*float(i))
-	var daily_button := premium_button(ui,Rect2(112,940+h*0.10,496,105),t(20),daily,"gold_button","",32,false)
-	picture(daily_button,"daily",Rect2(10,-3,92,104))
-	text_at(daily_button,t(20),Rect2(112,0,350,105),31,INK)
-	entrance(daily_button,0.17)
-	toolbar_button(ui,Rect2(110,1093+h*0.40,156,133),extra(1),show_settings,"settings")
-	toolbar_button(ui,Rect2(282,1093+h*0.40,156,133),t(15),show_language,"language")
-	toolbar_button(ui,Rect2(454,1093+h*0.40,156,133),t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,"sound")
+		home_room(Rect2(24,card_y+float(i)*(card_height+12),672,card_height),kind,t(i+2),func(): show_levels(idx))
+	var daily_y := card_y+3.0*card_height+39.0
+	var daily_button := home_button(Rect2(46,daily_y,628,94),t(20),daily,"daily")
+	var daily_visual: Control = daily_button.get_node("ButtonVisual")
+	picture(daily_visual,"daily",Rect2(12,2,90,90))
+	text_at(daily_visual,t(20),Rect2(112,0,452,94),33,CREAM)
+	text_at(daily_visual,"›",Rect2(565,0,50,94),49,CREAM)
+	var utility_y := top+1280+h-149.0
+	home_utility(Rect2(68,utility_y,184,130),extra(1),show_settings,"settings")
+	home_utility(Rect2(268,utility_y,184,130),t(15),show_language,"language")
+	home_utility(Rect2(468,utility_y,184,130),t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,"sound")
 	reveal_screen()
 
 func show_settings() -> void:
