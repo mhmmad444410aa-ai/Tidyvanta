@@ -165,15 +165,15 @@ func play_area() -> Rect2:
 	var top := ui.position.y+148.0
 	var bottom := ui.position.y+886.0
 	if is_instance_valid(play_header):
-		top = play_header.get_global_rect().end.y+12.0
+		top = play_header.get_global_rect().end.y+6.0
 	if is_instance_valid(play_tray):
-		bottom = play_tray.get_global_rect().position.y-12.0
-	return Rect2(Vector2(ui.position.x+12.0,top),Vector2(696.0,maxf(100.0,bottom-top)))
+		bottom = play_tray.get_global_rect().position.y-6.0
+	return Rect2(Vector2(ui.position.x+5.0,top),Vector2(710.0,maxf(100.0,bottom-top)))
 
 func projected_board_bounds(padding: float = 0.0, height: float = 0.08) -> Rect2:
 	var half_w := float(board.level.w)*0.5+padding
 	var half_h := float(board.level.h)*0.5+padding
-	var bounds := Rect2(cam.unproject_position(Vector3(-half_w,0.08,-half_h)),Vector2.ZERO)
+	var bounds := Rect2(cam.unproject_position(Vector3(-half_w,-0.22,-half_h)),Vector2.ZERO)
 	for x in [-half_w,half_w]:
 		for z in [-half_h,half_h]:
 			for y in [-0.22,height]:
@@ -185,14 +185,15 @@ func fit_play_area() -> void:
 		return
 	var view := get_viewport().get_visible_rect()
 	var target := play_area()
-	# No horizontal yaw: use nearly all screen width while preserving 3D depth.
-	cam.position = Vector3(0,12,7.0)
+	# Turn the rectangular board lengthwise to use portrait screen space.
+	# Ray projection still maps to the original logical grid.
+	cam.position = Vector3(6.0,14,0)
 	cam.look_at(Vector3.ZERO)
 	cam.size = 8.3
-	var bounds := projected_board_bounds(0.34,0.95)
+	var bounds := projected_board_bounds(0.32,0.95)
 	var factor := minf(target.size.x/maxf(bounds.size.x,1.0),target.size.y/maxf(bounds.size.y,1.0))
 	cam.size /= maxf(factor,0.01)
-	bounds = projected_board_bounds(0.34,0.95)
+	bounds = projected_board_bounds(0.32,0.95)
 	var delta := target.get_center()-bounds.get_center()
 	var units_per_pixel := cam.size/maxf(view.size.x,1.0)
 	cam.position += cam.global_transform.basis.x*(-delta.x*units_per_pixel)
@@ -602,27 +603,27 @@ func start_level(idx: int) -> void:
 	clear_ui()
 	board = Board.new(levels[idx])
 	build_world()
-	play_header = plate(ui,Rect2(16,16-extra_height()*0.5,688,112))
+	play_header = plate(ui,Rect2(16,8-extra_height()*0.5,688,100))
 	play_header.name = "PlayHeader"
 	toolbar_button(play_header,Rect2(9,8,84,91),t(10),show_home,"home",false)
 	toolbar_button(play_header,Rect2(97,8,84,91),t(9),func(): start_level(level_index),"reset",false)
 	text_at(play_header,t(5)+" %02d / %02d" % [idx+1,levels.size()],Rect2(184,9,285,47),29,INK)
 	progress = text_at(play_header,"",Rect2(184,60,285,36),21,INK)
 	stage_bar = make_progress(play_header,Rect2(472,39,197,27),board.level.items.size(),0)
-	var tray_height := 246.0 if board.level.items.size()<=4 else 326.0
-	play_tray = plate(ui,Rect2(16,1264.0+extra_height()*0.5-tray_height,688,tray_height))
+	var tray_height := 220.0 if board.level.items.size()<=4 else 302.0
+	play_tray = plate(ui,Rect2(16,1272.0+extra_height()*0.5-tray_height,688,tray_height))
 	play_tray.name = "PlayTray"
-	status = text_at(play_tray,t(6),Rect2(14,8,660,38),20,INK)
+	status = text_at(play_tray,t(6),Rect2(14,2,660,30),20,INK)
 	inventory = Control.new()
 	inventory.name = "ItemTray"
 	inventory.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	play_tray.add_child(inventory)
-	inventory.position = Vector2(14,48)
+	inventory.position = Vector2(14,34)
 	inventory.size = Vector2(660,92 if board.level.items.size()<=4 else 172)
-	var bottom_y := tray_height-91.0
-	toolbar_button(play_tray,Rect2(12,bottom_y,213,78),t(7),rotate_selected,"rotate")
-	toolbar_button(play_tray,Rect2(237,bottom_y,213,78),t(8),return_selected,"return")
-	toolbar_button(play_tray,Rect2(462,bottom_y,213,78),t(17),show_hint,"hint")
+	var bottom_y := tray_height-78.0
+	toolbar_button(play_tray,Rect2(12,bottom_y,213,72),t(7),rotate_selected,"rotate")
+	toolbar_button(play_tray,Rect2(237,bottom_y,213,72),t(8),return_selected,"return")
+	toolbar_button(play_tray,Rect2(462,bottom_y,213,72),t(17),show_hint,"hint")
 	refresh_inventory()
 	fit_play_area.call_deferred()
 	finish_play_layout.call_deferred()
