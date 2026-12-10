@@ -267,7 +267,7 @@ func clear_ui() -> void:
 	for child in ui.get_children():
 		ui.remove_child(child)
 		child.queue_free()
-	ui.layout_direction = Control.LAYOUT_DIRECTION_RTL if locale == "ar" else Control.LAYOUT_DIRECTION_LTR
+	ui.layout_direction = Control.LAYOUT_DIRECTION_LTR
 
 func clear_world() -> void:
 	for child in world.get_children():
@@ -516,6 +516,8 @@ func home_button(rect: Rect2, title: String, action: Callable, kind: String) -> 
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	# Explicit geometry uses left-origin coordinates in every locale.
+	b.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color"]:
 		b.add_theme_color_override(key,Color.TRANSPARENT)
 	b.add_theme_font_size_override("font_size",18)
@@ -531,6 +533,7 @@ func home_button(rect: Rect2, title: String, action: Callable, kind: String) -> 
 	var visual := Control.new()
 	visual.name = "ButtonVisual"
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visual.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	b.add_child(visual)
 	visual.size = rect.size
 	visual.pivot_offset = rect.size*0.5
@@ -560,8 +563,8 @@ func home_room(rect: Rect2, kind: String, title: String, action: Callable) -> Bu
 func home_utility(rect: Rect2, title: String, action: Callable, art: String) -> void:
 	var b := home_button(rect,title,action,"utility")
 	var visual: Control = b.get_node("ButtonVisual")
-	picture(visual,art,Rect2(9,5,rect.size.x-18,rect.size.y-42))
-	text_at(visual,title,Rect2(5,rect.size.y-37,rect.size.x-10,31),23,CREAM)
+	picture(visual,art,Rect2(39,6,rect.size.x-78,rect.size.y-53))
+	text_at(visual,title,Rect2(5,rect.size.y-42,rect.size.x-10,30),23,CREAM)
 
 func show_home() -> void:
 	mode = "home"

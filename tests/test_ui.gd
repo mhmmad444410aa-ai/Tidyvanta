@@ -57,6 +57,13 @@ func verify_screen(name: String) -> void:
 		check(stylebox is StyleBoxTexture and (stylebox as StyleBoxTexture).texture != null,name+" missing reference skin "+b.text)
 		var r := b.get_global_rect()
 		check(bounds.grow(2).encloses(r),name+" button outside viewport: "+b.text)
+		if b.has_node("ButtonVisual"):
+			var visual: Control = b.get_node("ButtonVisual")
+			check(r.grow(2).encloses(visual.get_global_rect()),name+" button artwork outside hit area: "+b.text)
+			for child in visual.get_children():
+				if child is Control:
+					check(r.grow(2).encloses(child.get_global_rect()),name+" visual child outside button: "+b.text)
+					check(bounds.grow(2).encloses(child.get_global_rect()),name+" visual child outside viewport: "+b.text)
 	var img := root.get_texture().get_image()
 	check(img != null and not img.is_empty(),name+" screenshot unavailable")
 	if img == null or img.is_empty(): return
