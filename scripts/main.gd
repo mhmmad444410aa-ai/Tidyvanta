@@ -170,13 +170,13 @@ func play_area() -> Rect2:
 		bottom = play_tray.get_global_rect().position.y-6.0
 	return Rect2(Vector2(ui.position.x+5.0,top),Vector2(710.0,maxf(100.0,bottom-top)))
 
-func projected_board_bounds(padding: float = 0.0, height: float = 0.08) -> Rect2:
+func projected_board_bounds(padding: float = 0.0, height: float = 0.08, low: float = -0.22) -> Rect2:
 	var half_w := float(board.level.w)*0.5+padding
 	var half_h := float(board.level.h)*0.5+padding
-	var bounds := Rect2(cam.unproject_position(Vector3(-half_w,-0.22,-half_h)),Vector2.ZERO)
+	var bounds := Rect2(cam.unproject_position(Vector3(-half_w,low,-half_h)),Vector2.ZERO)
 	for x in [-half_w,half_w]:
 		for z in [-half_h,half_h]:
-			for y in [-0.22,height]:
+			for y in [low,height]:
 				bounds = bounds.expand(cam.unproject_position(Vector3(x,y,z)))
 	return bounds
 
@@ -184,16 +184,16 @@ func fit_play_area() -> void:
 	if mode not in ["play","win"] or board == null or not is_instance_valid(play_header) or not is_instance_valid(play_tray):
 		return
 	var view := get_viewport().get_visible_rect()
-	var target := play_area()
+	var target := play_area().grow(-4.0)
 	# Turn the rectangular board lengthwise to use portrait screen space.
 	# Ray projection still maps to the original logical grid.
 	cam.position = Vector3(6.0,14,0)
 	cam.look_at(Vector3.ZERO)
 	cam.size = 8.3
-	var bounds := projected_board_bounds(0.32,0.95)
+	var bounds := projected_board_bounds(0.36,0.95,-0.60)
 	var factor := minf(target.size.x/maxf(bounds.size.x,1.0),target.size.y/maxf(bounds.size.y,1.0))
 	cam.size /= maxf(factor,0.01)
-	bounds = projected_board_bounds(0.32,0.95)
+	bounds = projected_board_bounds(0.36,0.95,-0.60)
 	var delta := target.get_center()-bounds.get_center()
 	var units_per_pixel := cam.size/maxf(view.size.x,1.0)
 	cam.position += cam.global_transform.basis.x*(-delta.x*units_per_pixel)
