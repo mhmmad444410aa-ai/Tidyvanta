@@ -191,7 +191,7 @@ func reveal_screen(circle: bool = false) -> void:
 
 func animate_button(b: Button) -> void:
 	b.pivot_offset = b.size*0.5
-	var old: Tween = b.get_meta("motion_tween",null)
+	var old: Tween = b.get_meta("motion_tween") if b.has_meta("motion_tween") else null
 	if old != null and old.is_valid():
 		old.kill()
 	b.scale = Vector2.ONE
@@ -451,11 +451,21 @@ func start_level(idx: int) -> void:
 	var info := row(p)
 	var stage := label(info,t(5)+" %02d / 12" % (idx+1),24)
 	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage.autowrap_mode = TextServer.AUTOWRAP_OFF
+	stage.clip_text = true
+	stage.custom_minimum_size.y = 32
 	progress = label(info,"",21)
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	progress.autowrap_mode = TextServer.AUTOWRAP_OFF
+	progress.clip_text = true
+	progress.custom_minimum_size.y = 32
 	var bottom := panel(Rect2(18,900,684,80))
 	play_tray = bottom.get_parent() as PanelContainer
 	status = label(bottom,t(6),20)
+	status.autowrap_mode = TextServer.AUTOWRAP_OFF
+	status.clip_text = true
+	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status.custom_minimum_size.y = 32
 	inventory = VBoxContainer.new()
 	inventory.add_theme_constant_override("separation",6)
 	bottom.add_child(inventory)
