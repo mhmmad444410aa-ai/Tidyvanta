@@ -72,7 +72,7 @@ jobs:
         run: |
           set -o pipefail
           godot --headless --editor --path . --import 2>&1 | tee /tmp/import.log
-          ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/import.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Can't open file from path|Failed to load texture" /tmp/import.log
       - name: Verify imported 3D models
         run: godot --headless --path . --script res://tests/test_assets.gd
       - name: Test puzzle engine

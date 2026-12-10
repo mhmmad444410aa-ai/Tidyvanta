@@ -111,14 +111,9 @@ func layout_ui() -> void:
 # The board is framed in the actual space between the two HUD panels.
 # Logical cells, solver rules and ray-to-cell mapping are unchanged.
 func play_area() -> Rect2:
-	var view := get_viewport().get_visible_rect()
-	var top := 18.0
-	var bottom := view.size.y-18.0
-	if is_instance_valid(play_header):
-		top = play_header.get_global_rect().end.y+14.0
-	if is_instance_valid(play_tray):
-		bottom = play_tray.get_global_rect().position.y-14.0
-	return Rect2(Vector2(ui.position.x+12.0,top),Vector2(696.0,maxf(100.0,bottom-top)))
+	# Stable logical coordinates. Container resize signals must not feed back
+	# into the camera calculation while Godot is still laying out children.
+	return Rect2(ui.position+Vector2(12.0,148.0),Vector2(696.0,738.0))
 
 func projected_board_bounds(padding: float = 0.0, height: float = 0.08) -> Rect2:
 	var half_w := float(board.level.w)*0.5+padding
@@ -134,8 +129,8 @@ func fit_play_area() -> void:
 	if mode != "play" or board == null or not is_instance_valid(play_header) or not is_instance_valid(play_tray):
 		return
 	var view := get_viewport().get_visible_rect()
-	play_header.position = Vector2(18.0,16.0-ui.position.y)
-	play_tray.position = Vector2(18.0,view.size.y-ui.position.y-play_tray.size.y-16.0)
+	play_header.position = Vector2(18.0,16.0)
+	play_tray.position = Vector2(18.0,900.0)
 	var target := play_area()
 	# No horizontal yaw: use nearly all screen width while preserving 3D depth.
 	cam.position = Vector3(0,12,5.5)
@@ -382,7 +377,6 @@ func start_level(idx: int) -> void:
 	build_world()
 	var p := panel(Rect2(18,16,684,80))
 	play_header = p.get_parent() as PanelContainer
-	play_header.resized.connect(func(): fit_play_area.call_deferred())
 	var r := row(p)
 	button(r,t(10),show_home,52)
 	button(r,t(9),func(): start_level(level_index),52)
@@ -391,9 +385,8 @@ func start_level(idx: int) -> void:
 	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	progress = label(info,"",21)
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var bottom := panel(Rect2(18,950,684,80))
+	var bottom := panel(Rect2(18,900,684,80))
 	play_tray = bottom.get_parent() as PanelContainer
-	play_tray.resized.connect(func(): fit_play_area.call_deferred())
 	status = label(bottom,t(6),20)
 	inventory = VBoxContainer.new()
 	inventory.add_theme_constant_override("separation",6)

@@ -1,7 +1,7 @@
 """Import a small allowlist from the official Kenney CC0 archives.
 No arbitrary archive extraction or unrelated assets. Record exact provenance.
 """
-import hashlib, io, json, re, subprocess, tempfile, zipfile
+import hashlib, io, json, re, struct, subprocess, tempfile, zipfile
 from pathlib import Path, PurePosixPath
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'assets'/'kenney'
@@ -78,17 +78,39 @@ def main():
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 data=z.read(chosen)
                 dest.write_bytes(data)
+                # GLB files can reference external images too, despite their binary container.
                 if dest.suffix.lower()=='.gltf':
                     doc=json.loads(data)
-                    # GLTF external resources live alongside the original model.
-                    for record in doc.get('buffers',[])+doc.get('images',[]):
-                        uri=record.get('uri','')
-                        if not uri or uri.startswith('data:'): continue
-                        from urllib.parse import unquote
-                        dependency=inside(str(original.parent/PurePosixPath(unquote(uri))))
-                        target=base/Path(*dependency.parts)
-                        target.parent.mkdir(parents=True,exist_ok=True)
-                        target.write_bytes(z.read(str(dependency)))
+                else:
+                    if data[:4]!=b'glTF' or len(data)<20:
+                        raise ValueError('Invalid GLB: '+chosen)
+                    chunk_len,chunk_type=struct.unpack_from('<I4s',data,12)
+                    if chunk_type!=b'JSON' or 20+chunk_len>len(data):
+                        raise ValueError('Invalid GLB JSON: '+chosen)
+                    doc=json.loads(data[20:20+chunk_len])
+                for record in doc.get('buffers',[])+doc.get('images',[]):
+                    uri=record.get('uri','')
+                    if not uri or uri.startswith('data:'): continue
+                    from urllib.parse import unquote
+                    decoded=unquote(uri)
+                    if ':' in decoded or decoded.startswith('/'):
+                        raise ValueError('Unsupported external URI: '+uri)
+                    dependency=inside(str(original.parent/PurePosixPath(decoded)))
+                    target=base/Path(*dependency.parts)
+                    target.parent.mkdir(parents=True,exist_ok=True)
+                    key=str(dependency)
+                    if key not in names:
+                        candidates=[n for n in names if n.casefold()==key.casefold()]
+                        if not candidates:
+                            candidates=[n for n in names if PurePosixPath(n).name.casefold()==dependency.name.casefold()]
+                        if not candidates:
+                            raise RuntimeError('Missing external asset: '+key)
+                        blobs={hashlib.sha256(z.read(n)).hexdigest() for n in candidates}
+                        if len(blobs)!=1:
+                            raise RuntimeError('Ambiguous external asset: '+key)
+                        key=sorted(candidates)[0]
+                    target.write_bytes(z.read(key))
+                    print('Dependency:',key,'->',dependency,flush=True)
                 path='res://'+dest.relative_to(ROOT).as_posix()
                 manifest[kind]=path
                 report['models'][kind]={'archive_file':chosen,'path':path,'sha256':hashlib.sha256(data).hexdigest()}

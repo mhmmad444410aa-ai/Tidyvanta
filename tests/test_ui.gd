@@ -74,6 +74,10 @@ func verify_large_board() -> void:
 	var area: Rect2 = game.play_area()
 	var frame: Rect2 = game.projected_board_bounds(0.34,0.95)
 	check(area.grow(2.0).encloses(frame),"Board frame clips HUD at level "+str(game.level_index+1))
+	var top: Rect2 = game.play_header.get_global_rect()
+	var bottom: Rect2 = game.play_tray.get_global_rect()
+	check(not top.intersects(frame) and not bottom.intersects(frame),"Board overlaps actual HUD")
+	print("HUD bounds: ",top," / ",bottom,"; play area: ",area,"; board frame: ",frame)
 	var inner: Rect2 = game.projected_board_bounds(0.0,0.08)
 	var baseline_width: float = root.get_visible_rect().size.x*float(game.board.level.w)/8.3
 	check(inner.size.x>=baseline_width*1.25,"Board width has not increased enough")
