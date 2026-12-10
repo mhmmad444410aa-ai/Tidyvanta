@@ -32,17 +32,17 @@ func run() -> void:
 		var key := DirectionalLight3D.new()
 		view.add_child(key)
 		key.rotation_degrees = Vector3(-45,-25,0)
-		key.light_energy = 1.2
+		key.light_energy = 0.70
 		var fill := DirectionalLight3D.new()
 		view.add_child(fill)
 		fill.rotation_degrees = Vector3(-50,145,0)
-		fill.light_energy = 0.7
+		fill.light_energy = 0.25
 		var env := WorldEnvironment.new()
 		var e := Environment.new()
 		e.background_mode = Environment.BG_COLOR
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		e.ambient_light_color = Color("fff0db")
-		e.ambient_light_energy = 0.7
+		e.ambient_light_energy = 0.35
 		env.environment = e
 		view.add_child(env)
 		await process_frame
@@ -56,8 +56,16 @@ func run() -> void:
 			if used.size.x<10 or used.size.y<10 or used.size.x>=256 or used.size.y>=256:
 				push_error("Invalid transparent model render "+kind+" "+str(used))
 				failures += 1
-			elif image.save_png("res://assets/premium/items/"+kind+".png")!=OK:
-				failures += 1
+			else:
+				var crop := image.get_region(used)
+				var ratio := 232.0/float(maxi(used.size.x,used.size.y))
+				crop.resize(maxi(1,int(used.size.x*ratio)),maxi(1,int(used.size.y*ratio)),Image.INTERPOLATE_LANCZOS)
+				crop.convert(Image.FORMAT_RGBA8)
+				var icon := Image.create(256,256,false,Image.FORMAT_RGBA8)
+				icon.fill(Color.TRANSPARENT)
+				icon.blit_rect(crop,Rect2i(Vector2i.ZERO,crop.get_size()),(Vector2i(256,256)-crop.get_size())/2)
+				if icon.save_png("res://assets/premium/items/"+kind+".png")!=OK:
+					failures += 1
 		view.queue_free()
 		await process_frame
 	print("Rendered real model item icons: %d/%d" % [KINDS.size()-failures,KINDS.size()])

@@ -14,7 +14,7 @@ OUT.mkdir(parents=True,exist_ok=True)
 ASSETS=['wood_table','wood_table_001','wood_floor','wooden_floor_01',
         'interior_tiles','floor_tiles_08','long_white_tiles','tiled_floor_001',
         'fabric_pattern_07','fabric_pattern_05','terlenka','book_pattern']
-MAPS={'diffuse':(('Diffuse','diffuse','diff'),'4k'),
+MAPS={'diffuse':(('Diffuse','diffuse','diff','BaseColor','Base Color','albedo','Color'),'4k'),
       'normal':(('nor_gl','Normal (GL)','normal_gl'),'2k'),
       'rough':(('Rough','roughness','rough'),'1k')}
 UA='Tidyvanta-Android-asset-build/0.5.0'
@@ -30,8 +30,8 @@ def one(entry):
         for output,(aliases,res) in MAPS.items():
             try:
                 key=next(keys[a.casefold()] for a in aliases if a.casefold() in keys)
-                size_tree=doc[key]; resolution=next(k for k in [res,'2k','1k'] if k in size_tree)
-                fmt=next(k for k in ['jpg','png'] if k in size_tree[resolution])
+                size_tree=doc[key]
+                resolution,fmt=next((rk,ext) for rk in [res,'2k','1k','4k'] if rk in size_tree for ext in ['jpg','png'] if ext in size_tree[rk])
                 record=size_tree[resolution][fmt]; url=record['url']
                 if urlparse(url).scheme!='https' or urlparse(url).hostname not in ('dl.polyhaven.org','dl.polyhaven.com','cdn.polyhaven.com'):
                     raise ValueError('untrusted material download URL')

@@ -94,18 +94,18 @@ func _ready() -> void:
 	environment.background_color = Color("294b38")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("fff3db")
-	environment.ambient_light_energy = 0.64
+	environment.ambient_light_energy = 0.32
 	env.environment = environment
 	add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55,-30,0)
-	sun.light_energy = 1.0
+	sun.light_energy = 0.65
 	sun.shadow_enabled = true
 	add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-30,135,0)
 	fill.light_color = Color("d7eafc")
-	fill.light_energy = 0.36
+	fill.light_energy = 0.20
 	add_child(fill)
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -186,7 +186,7 @@ func fit_play_area() -> void:
 	var view := get_viewport().get_visible_rect()
 	var target := play_area()
 	# No horizontal yaw: use nearly all screen width while preserving 3D depth.
-	cam.position = Vector3(0,12,5.5)
+	cam.position = Vector3(0,12,7.0)
 	cam.look_at(Vector3.ZERO)
 	cam.size = 8.3
 	var bounds := projected_board_bounds(0.34,0.95)
@@ -452,6 +452,9 @@ func make_progress(parent: Control, rect: Rect2, maximum: int, value: int) -> Pr
 	bar.size = rect.size
 	return bar
 
+func extra_height() -> float:
+	return maxf(0.0,get_viewport().get_visible_rect().size.y-1280.0)
+
 func menu_background(with_hero: bool = true) -> void:
 	var bg := ColorRect.new()
 	bg.name = "MenuBackground"
@@ -460,11 +463,12 @@ func menu_background(with_hero: bool = true) -> void:
 	ui.add_child(bg)
 	bg.position = Vector2(-2000,-2000)
 	bg.size = Vector2(4720,5280)
-	picture(ui,"green_surface",Rect2(0,0,720,1280),true)
+	var h := extra_height()
+	picture(ui,"green_surface",Rect2(0,-h*0.5,720,1280+h),true)
 	if with_hero:
-		var hero := picture(ui,"hero",Rect2(0,0,720,510),true)
+		var hero := picture(ui,"hero",Rect2(0,-h*0.5,720,510+h*0.28),true)
 		hero.name = "Hero"
-	picture(ui,"wood_surface",Rect2(0,1108,720,172),true)
+	picture(ui,"wood_surface",Rect2(0,1108+h*0.35,720,172+h*0.15),true)
 
 func home_room(parent: Control, rect: Rect2, kind: String, title: String, action: Callable, delay: float) -> Button:
 	var b := premium_button(parent,rect,title,action,"cream_tile","",27,false)
@@ -483,7 +487,8 @@ func show_home() -> void:
 	world.hide()
 	clear_ui()
 	menu_background()
-	var summary := plate(ui,Rect2(84,485,552,97),"green_button")
+	var h := extra_height()
+	var summary := plate(ui,Rect2(84,485-h*0.22,552,97),"green_button")
 	picture(summary,"medal",Rect2(15,5,68,83))
 	text_at(summary,extra(0),Rect2(91,7,240,38),27,CREAM)
 	text_at(summary,"%02d / %02d" % [completed.size(),levels.size()],Rect2(343,7,176,38),29,CREAM)
@@ -493,14 +498,14 @@ func show_home() -> void:
 		var kind: String = ["drawer","fridge","closet"][i]
 		var x := 19.0+float(i)*230.0
 		if locale=="ar": x = 479.0-float(i)*230.0
-		home_room(ui,Rect2(x,611,222,302),kind,t(i+2),func(): show_levels(idx),0.065*float(i))
-	var daily_button := premium_button(ui,Rect2(112,940,496,105),t(20),daily,"gold_button","",32,false)
+		home_room(ui,Rect2(x,611-h*0.14,222,302+h*0.15),kind,t(i+2),func(): show_levels(idx),0.065*float(i))
+	var daily_button := premium_button(ui,Rect2(112,940+h*0.10,496,105),t(20),daily,"gold_button","",32,false)
 	picture(daily_button,"daily",Rect2(10,-3,92,104))
 	text_at(daily_button,t(20),Rect2(112,0,350,105),31,INK)
 	entrance(daily_button,0.17)
-	toolbar_button(ui,Rect2(110,1093,156,133),extra(1),show_settings,"settings")
-	toolbar_button(ui,Rect2(282,1093,156,133),t(15),show_language,"language")
-	toolbar_button(ui,Rect2(454,1093,156,133),t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,"sound")
+	toolbar_button(ui,Rect2(110,1093+h*0.40,156,133),extra(1),show_settings,"settings")
+	toolbar_button(ui,Rect2(282,1093+h*0.40,156,133),t(15),show_language,"language")
+	toolbar_button(ui,Rect2(454,1093+h*0.40,156,133),t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,"sound")
 	reveal_screen()
 
 func show_settings() -> void:
@@ -555,11 +560,12 @@ func show_levels(start: int) -> void:
 	world.hide()
 	clear_ui()
 	menu_background(false)
-	picture(ui,"hero",Rect2(0,0,720,300),true)
-	var head_panel := plate(ui,Rect2(95,233,530,80),"gold_button")
+	var h := extra_height()
+	picture(ui,"hero",Rect2(0,-h*0.5,720,300+h*0.1),true)
+	var head_panel := plate(ui,Rect2(95,233-h*0.40,530,80),"gold_button")
 	text_at(head_panel,extra(2),Rect2(12,0,506,80),36,INK)
 	for group in range(3):
-		var y := 339.0+group*232.0
+		var y := 339.0-h*0.28+group*(232.0+h*0.15)
 		var frame := plate(ui,Rect2(18,y,684,216),"gold_tile" if group==int(start/4) else "cream_tile")
 		var kind: String = ["drawer","fridge","closet"][group]
 		picture(frame,kind,Rect2(8,12,148,141),true)
@@ -575,9 +581,9 @@ func show_levels(start: int) -> void:
 			else:
 				text_at(b,"▶",Rect2(3,76,113,46),23,INK)
 			entrance(b,0.025*float(idx))
-	toolbar_button(ui,Rect2(90,1096,160,134),t(10),show_home,"home")
-	toolbar_button(ui,Rect2(280,1096,160,134),t(20),daily,"daily")
-	toolbar_button(ui,Rect2(470,1096,160,134),extra(1),show_settings,"settings")
+	toolbar_button(ui,Rect2(90,1096+h*0.40,160,134),t(10),show_home,"home")
+	toolbar_button(ui,Rect2(280,1096+h*0.40,160,134),t(20),daily,"daily")
+	toolbar_button(ui,Rect2(470,1096+h*0.40,160,134),extra(1),show_settings,"settings")
 	reveal_screen()
 
 func start_level(idx: int) -> void:
@@ -596,7 +602,7 @@ func start_level(idx: int) -> void:
 	clear_ui()
 	board = Board.new(levels[idx])
 	build_world()
-	play_header = plate(ui,Rect2(16,16,688,112))
+	play_header = plate(ui,Rect2(16,16-extra_height()*0.5,688,112))
 	play_header.name = "PlayHeader"
 	toolbar_button(play_header,Rect2(9,8,84,91),t(10),show_home,"home",false)
 	toolbar_button(play_header,Rect2(97,8,84,91),t(9),func(): start_level(level_index),"reset",false)
@@ -604,7 +610,7 @@ func start_level(idx: int) -> void:
 	progress = text_at(play_header,"",Rect2(184,60,285,36),21,INK)
 	stage_bar = make_progress(play_header,Rect2(472,39,197,27),board.level.items.size(),0)
 	var tray_height := 246.0 if board.level.items.size()<=4 else 326.0
-	play_tray = plate(ui,Rect2(16,1264.0-tray_height,688,tray_height))
+	play_tray = plate(ui,Rect2(16,1264.0+extra_height()*0.5-tray_height,688,tray_height))
 	play_tray.name = "PlayTray"
 	status = text_at(play_tray,t(6),Rect2(14,8,660,38),20,INK)
 	inventory = Control.new()
@@ -653,7 +659,13 @@ func material_skin(key: String, color: Color, stage: bool = false, metallic: flo
 		if not rough.is_empty() and ResourceLoader.exists(rough):
 			mat3.roughness_texture = load(rough) as Texture2D
 			mat3.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	if mat3.albedo_texture == null and key in ["wood","floor"]:
+	if key == "backdrop":
+		mat3.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat3.albedo_texture = premium_texture("green_surface")
+	elif key.begins_with("cell_"):
+		mat3.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat3.normal_enabled = false
+	if mat3.albedo_texture == null and key in ["wood","cell_wood"]:
 		mat3.albedo_texture = premium_texture("wood_grain")
 	mat3.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	surface_materials[id] = mat3
@@ -668,10 +680,10 @@ func build_world() -> void:
 	var w := float(board.level.w)
 	var h := float(board.level.h)
 	var room: String = board.level.theme
-	var frame_color: Color = {"drawer":Color("efc99c"),"fridge":Color("d2e7e1"),"closet":Color("d8b993")}[room]
+	var frame_color: Color = {"drawer":Color("d8b78d"),"fridge":Color("b9d2c8"),"closet":Color("c9a17b")}[room]
 	var wood := material_skin("enamel" if room=="fridge" else "wood",frame_color,room=="drawer")
 	var rim := material_skin("rim",frame_color.lightened(0.18))
-	var floor_mat := material_skin("floor",Color("77907d"),room!="closet")
+	var floor_mat := material_skin("backdrop",Color("9cb39b"))
 	var brass := material_skin("brass",Color("d8ad60"),false,0.72)
 	var base_mat := material_skin("base",frame_color.darkened(0.18),room=="drawer")
 	# A separate large 3D surface grounds the drawer; no 2D screenshot covers the play area.
@@ -685,9 +697,9 @@ func build_world() -> void:
 	for y in range(int(h)):
 		for x in range(int(w)):
 			var zone: String = board.level.zones[y][x]
-			var color: Color = Color("f2deb6") if zone=="." else (Color("b9d6b2") if zone=="A" else Color("e9b4a1"))
-			if room=="fridge" and zone==".": color = Color("dce9e3")
-			var cell := skin_box(board_origin()+Vector3(x+0.5,-0.015,y+0.5),Vector3(0.965,0.075,0.965),material_skin("cell",color,room=="closet"))
+			var color: Color = Color("d7b98d") if zone=="." else (Color("91b89a") if zone=="A" else Color("d4a38e"))
+			if room=="fridge" and zone==".": color = Color("c6ded5")
+			var cell := skin_box(board_origin()+Vector3(x+0.5,-0.015,y+0.5),Vector3(0.965,0.075,0.965),material_skin("cell_"+("wood" if room=="drawer" else "fabric" if room=="closet" else "enamel"),color,room!="drawer" and zone=="."))
 			cell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for z in [-h/2-0.12,h/2+0.12]:
 		skin_box(Vector3(0,0.17,z),Vector3(w+0.5,0.44,0.2),wood)
@@ -1075,7 +1087,7 @@ func win() -> void:
 	var f := FileAccess.open("user://last_replay.json",FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify({"level":level_index+1,"actions":actions}))
 	clear_ui()
-	play_header = plate(ui,Rect2(18,17,684,226),"green_button")
+	play_header = plate(ui,Rect2(18,17-extra_height()*0.5,684,226),"green_button")
 	play_header.name = "WinHeader"
 	picture(play_header,"medal",Rect2(15,8,110,136))
 	text_at(play_header,t(11),Rect2(125,14,535,76),36,CREAM)
@@ -1091,7 +1103,7 @@ func win() -> void:
 	ui.add_child(celebration)
 	celebration.position = Vector2(360,290)
 	motion_confetti.burst(celebration)
-	play_tray = plate(ui,Rect2(18,961,684,303))
+	play_tray = plate(ui,Rect2(18,961+extra_height()*0.5,684,303))
 	play_tray.name = "WinTray"
 	text_at(play_tray,extra(0)+"  %02d / %02d" % [completed.size(),levels.size()],Rect2(14,8,656,42),27,INK)
 	make_progress(play_tray,Rect2(73,57,538,24),levels.size(),completed.size())

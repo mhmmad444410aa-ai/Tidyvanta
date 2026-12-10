@@ -67,7 +67,9 @@ jobs:
           export/android/debug_keystore_pass = "android"
           SETTINGS
       - name: Import licensed external models
-        run: python3 tools/import_kenney.py
+        run: |
+          python3 tools/import_kenney.py
+          python3 tools/create_premium_objects.py
       - name: Import high-resolution CC0 stage materials
         run: python3 tools/import_premium_materials.py
       - name: Import and validate scripts

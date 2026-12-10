@@ -81,6 +81,18 @@ func verify_large_board() -> void:
 	check(not top.intersects(frame) and not bottom.intersects(frame),"Board overlaps actual HUD")
 	print("HUD bounds: ",top," / ",bottom,"; play area: ",area,"; board frame: ",frame)
 	var inner: Rect2 = game.projected_board_bounds(0.0,0.08)
+	var rendered := root.get_texture().get_image()
+	var sx := float(rendered.get_width())/root.get_visible_rect().size.x
+	var sy := float(rendered.get_height())/root.get_visible_rect().size.y
+	var bright := 0
+	var sampled := 0
+	for y in range(int(inner.position.y*sy),int(inner.end.y*sy),4):
+		for x in range(int(inner.position.x*sx),int(inner.end.x*sx),4):
+			if x<0 or y<0 or x>=rendered.get_width() or y>=rendered.get_height(): continue
+			var color := rendered.get_pixel(x,y)
+			sampled += 1
+			if minf(color.r,minf(color.g,color.b))>0.93: bright += 1
+	check(sampled>0 and float(bright)/maxi(1,sampled)<0.18,"Board overexposed")
 	var baseline_width: float = root.get_visible_rect().size.x*float(game.board.level.w)/8.3
 	check(inner.size.x>=baseline_width*1.25,"Board width has not increased enough")
 	check(inner.size.x>=area.size.x*0.75,"Board not using available width")
