@@ -14,7 +14,7 @@ func _initialize() -> void:
 func settle() -> void:
 	await process_frame
 	await process_frame
-	await create_timer(0.15).timeout
+	await create_timer(0.30).timeout
 	await RenderingServer.frame_post_draw
 
 func collect_buttons(n: Node, buttons: Array[Button]) -> void:
@@ -108,6 +108,16 @@ func run() -> void:
 		check(game.world.visible and game.world.get_child_count()>0,"Gameplay must remain real 3D")
 		game.show_hint()
 		check(game.selected>=0,"Hint failed")
+		var sample: Dictionary = game.board.level.solution[0]
+		game.select_piece(int(sample.id))
+		game.rotated = sample.rot
+		game.show_preview(Vector2i(int(sample.x),int(sample.y)))
+		var original_preview: Node3D = game.preview
+		game.show_preview(Vector2i(int(sample.x)+1,int(sample.y)))
+		check(game.preview==original_preview,"Preview recreated between adjacent cells")
+		await settle()
+		check(game.preview.position.distance_to(game.preview_target)<0.03,"Preview interpolation failed to settle")
+		game.remove_preview()
 		var first: Dictionary = game.board.level.solution[0]
 		game.select_piece(int(first.id))
 		game.rotated = first.rot

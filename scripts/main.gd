@@ -43,6 +43,20 @@ var last_preview_rot := false
 var inventory_buttons: Dictionary = {}
 var play_header: PanelContainer
 var play_tray: PanelContainer
+const MotionTweens = preload("res://addons/tidy_motion/tweens_selected.gd")
+const MotionConfetti = preload("res://addons/tidy_motion/confetti_selected.gd")
+const MotionShader = preload("res://addons/tidy_motion/transition.gdshader")
+var motion_tweens := MotionTweens.new()
+var motion_confetti := MotionConfetti.new()
+var motion_overlay: ColorRect
+var motion_material: ShaderMaterial
+var motion_transition: Tween
+var preview_target := Vector3.ZERO
+var preview_valid := false
+var preview_model: Node3D
+var preview_marker: MeshInstance3D
+var piece_rotations: Dictionary = {}
+var settle_tweens: Dictionary = {}
 
 func _ready() -> void:
 	var file := FileAccess.open("res://data/levels.json", FileAccess.READ)
@@ -93,6 +107,18 @@ func _ready() -> void:
 	var theme_ui := Theme.new()
 	theme_ui.default_font_size = 27
 	ui.theme = theme_ui
+	Engine.max_fps = 60
+	var layer := CanvasLayer.new()
+	layer.layer = 110
+	add_child(layer)
+	motion_overlay = ColorRect.new()
+	layer.add_child(motion_overlay)
+	motion_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	motion_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	motion_material = ShaderMaterial.new()
+	motion_material.shader = MotionShader
+	motion_overlay.material = motion_material
+	motion_overlay.hide()
 	audio = AudioStreamPlayer.new()
 	audio.stream = create_click()
 	audio.volume_db = -12
@@ -106,14 +132,20 @@ func layout_ui() -> void:
 	ui.size = design
 	ui.position = (get_viewport().get_visible_rect().size - design) * 0.5
 	if mode == "play":
-		fit_play_area.call_deferred()
+		finish_play_layout.call_deferred()
 
 # The board is framed in the actual space between the two HUD panels.
 # Logical cells, solver rules and ray-to-cell mapping are unchanged.
 func play_area() -> Rect2:
 	# Stable logical coordinates. Container resize signals must not feed back
 	# into the camera calculation while Godot is still laying out children.
-	return Rect2(ui.position+Vector2(12.0,148.0),Vector2(696.0,738.0))
+	var top := ui.position.y+148.0
+	var bottom := ui.position.y+886.0
+	if is_instance_valid(play_header):
+		top = play_header.get_global_rect().end.y+12.0
+	if is_instance_valid(play_tray):
+		bottom = play_tray.get_global_rect().position.y-12.0
+	return Rect2(Vector2(ui.position.x+12.0,top),Vector2(696.0,maxf(100.0,bottom-top)))
 
 func projected_board_bounds(padding: float = 0.0, height: float = 0.08) -> Rect2:
 	var half_w := float(board.level.w)*0.5+padding
@@ -144,6 +176,33 @@ func fit_play_area() -> void:
 	var units_per_pixel := cam.size/maxf(view.size.x,1.0)
 	cam.position += cam.global_transform.basis.x*(-delta.x*units_per_pixel)
 	cam.position += cam.global_transform.basis.y*(delta.y*units_per_pixel)
+
+func reveal_screen(circle: bool = false) -> void:
+	if not is_instance_valid(motion_overlay):
+		return
+	if motion_transition != null and motion_transition.is_valid():
+		motion_transition.kill()
+	motion_material.set_shader_parameter("animation",8 if circle else 0)
+	motion_material.set_shader_parameter("progress",1.0)
+	motion_overlay.show()
+	motion_transition = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	motion_transition.tween_method(func(v: float): motion_material.set_shader_parameter("progress",v),1.0,0.0,0.24)
+	motion_transition.tween_callback(motion_overlay.hide)
+
+func animate_button(b: Button) -> void:
+	b.pivot_offset = b.size*0.5
+	var old: Tween = b.get_meta("motion_tween",null)
+	if old != null and old.is_valid():
+		old.kill()
+	b.scale = Vector2.ONE
+	var tw := b.create_tween()
+	b.set_meta("motion_tween",tw)
+	motion_tweens.add_pulse(tw,b,{"amount":1.035,"duration":0.18})
+
+func _process(delta: float) -> void:
+	if mode == "play" and is_instance_valid(preview):
+		var weight := 1.0-exp(-24.0*delta)
+		preview.position = preview.position.lerp(preview_target,weight)
 
 func create_click() -> AudioStreamWAV:
 	var sample := AudioStreamWAV.new()
@@ -187,7 +246,13 @@ func clear_world() -> void:
 	for child in world.get_children():
 		world.remove_child(child)
 		child.queue_free()
+	for tw in settle_tweens.values():
+		if tw is Tween and tw.is_valid(): tw.kill()
+	settle_tweens.clear()
+	piece_rotations.clear()
 	pieces.clear()
+	preview_model = null
+	preview_marker = null
 	hint_node = null
 	preview = null
 	last_preview_id = -1
@@ -213,7 +278,7 @@ func panel(rect: Rect2) -> VBoxContainer:
 	surface.shadow_size = 7
 	surface.shadow_offset = Vector2(0,4)
 	surface.set_border_width_all(2)
-	surface.border_color = Color("e0e7dc")
+	surface.border_color = Color("dcb77a")
 	p.add_theme_stylebox_override("panel",surface)
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	var v := VBoxContainer.new()
@@ -241,16 +306,17 @@ func button(parent: Control, value: String, callback: Callable, height: int=58) 
 	b.add_theme_color_override("font_hover_color",Color.WHITE)
 	b.add_theme_color_override("font_pressed_color",Color.WHITE)
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var normal := style(Color("28645e"),22)
+	var normal := style(Color("305c43"),22)
 	normal.shadow_size = 4
 	normal.shadow_offset = Vector2(0,3)
 	normal.shadow_color = Color(0.10,0.25,0.20,0.25)
 	normal.set_border_width_all(2)
-	normal.border_color = Color("397d72")
+	normal.border_color = Color("e9c47c")
 	b.add_theme_stylebox_override("normal",normal)
 	b.add_theme_stylebox_override("hover",style(Color("397e75"),22))
 	b.add_theme_stylebox_override("pressed",style(Color("194b47"),22))
 	b.add_theme_stylebox_override("disabled",style(Color("b5c3bd"),15))
+	b.pressed.connect(func(): animate_button(b))
 	b.pressed.connect(callback)
 	parent.add_child(b)
 	return b
@@ -320,6 +386,7 @@ func show_home() -> void:
 	var r := row(p)
 	button(r,t(15),show_language,62)
 	button(r,t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,62)
+	reveal_screen()
 
 func daily() -> void:
 	var day := Time.get_date_dict_from_system()
@@ -359,6 +426,7 @@ func show_levels(start: int) -> void:
 		var idx := i
 		button(p,t(5)+" %02d" % (i+1)+("  ✓" if completed.has(i+1) else ""),func(): start_level(idx),88)
 	button(p,t(10),show_home)
+	reveal_screen()
 
 func start_level(idx: int) -> void:
 	cam.size = 8.3
@@ -396,7 +464,15 @@ func start_level(idx: int) -> void:
 	button(commands,t(8),return_selected,58)
 	button(commands,t(17),show_hint,58)
 	refresh_inventory()
+	# Wait for actual container layout; the previous fixed target overlapped the HUD.
 	fit_play_area.call_deferred()
+	finish_play_layout.call_deferred()
+	reveal_screen(true)
+
+func finish_play_layout() -> void:
+	await get_tree().process_frame
+	if mode == "play":
+		fit_play_area()
 
 func board_origin() -> Vector3:
 	return Vector3(-float(board.level.w)*0.5,0,-float(board.level.h)*0.5)
@@ -625,15 +701,43 @@ func return_selected() -> void:
 		refresh_inventory()
 
 func render_pieces() -> void:
-	for node in pieces.values():
-		world.remove_child(node)
-		node.queue_free()
-	pieces.clear()
+	# Preserve nodes that have not changed. Only the moved item gets an animation.
+	for id in pieces.keys():
+		if not board.placed.has(id):
+			var old: Node3D = pieces[id]
+			if settle_tweens.has(id):
+				settle_tweens[id].kill()
+				settle_tweens.erase(id)
+			pieces.erase(id)
+			piece_rotations.erase(id)
+			old.queue_free()
 	for id in board.placed:
 		var p: Dictionary = board.placed[id]
 		var sz: Vector2i = board.size_of(id,p.rot)
 		var pos := board_origin()+Vector3(p.pos.x+sz.x*0.5,0.08,p.pos.y+sz.y*0.5)
-		pieces[id] = model(world,board.level.items[id],sz,pos,p.rot)
+		var existing: Node3D = pieces.get(id)
+		var previous_turn: bool = piece_rotations.get(id,p.rot)
+		if is_instance_valid(existing) and previous_turn == p.rot and existing.position.distance_to(pos)<0.002:
+			continue
+		if settle_tweens.has(id):
+			settle_tweens[id].kill()
+			settle_tweens.erase(id)
+		var start := pos+Vector3(0,0.28,0)
+		if is_instance_valid(existing):
+			start = existing.position
+			if previous_turn != p.rot:
+				existing.queue_free()
+				existing = null
+		if not is_instance_valid(existing):
+			existing = model(world,board.level.items[id],sz,start,p.rot)
+			if previous_turn != p.rot:
+				existing.rotation.y = -PI/2.0 if p.rot else PI/2.0
+			pieces[id] = existing
+		piece_rotations[id] = p.rot
+		var tw := existing.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(existing,"position",pos,0.19)
+		tw.parallel().tween_property(existing,"rotation:y",0.0,0.19)
+		settle_tweens[id] = tw
 
 func cell_at(screen: Vector2) -> Vector2i:
 	var origin := cam.project_ray_origin(screen)
@@ -662,25 +766,31 @@ func remove_preview() -> void:
 	if is_instance_valid(preview):
 		world.remove_child(preview)
 		preview.queue_free()
-		preview = null
+	preview = null
+	preview_model = null
+	preview_marker = null
 
 func show_preview(cell: Vector2i) -> void:
-	if last_preview_id==selected and last_preview_cell==cell and last_preview_rot==rotated:
+	if selected < 0 or cell.x < -1 or cell.y < -1 or cell.x > int(board.level.w) or cell.y > int(board.level.h):
+		remove_preview()
 		return
-	remove_preview()
+	var sz: Vector2i = board.size_of(selected,rotated)
+	var valid := board.accepts(selected,cell,rotated)
+	var color := Color("64d6a3") if valid else Color("ed8f80")
+	var center := board_origin()+Vector3(cell.x+sz.x*0.5,0.095,cell.y+sz.y*0.5)
+	if last_preview_id!=selected or last_preview_rot!=rotated or not is_instance_valid(preview):
+		remove_preview()
+		preview = Node3D.new()
+		world.add_child(preview)
+		preview.position = center
+		preview_marker = box(preview,Vector3.ZERO,Vector3(sz.x-0.08,0.05,sz.y-0.08),color)
+		preview_model = model(preview,board.level.items[selected],sz,Vector3(0,0.17,0),rotated)
 	last_preview_id = selected
 	last_preview_cell = cell
 	last_preview_rot = rotated
-	if selected < 0 or cell.x < -1 or cell.y < -1 or cell.x > int(board.level.w) or cell.y > int(board.level.h): return
-	var sz: Vector2i = board.size_of(selected,rotated)
-	var color := Color("64d6a3") if board.accepts(selected,cell,rotated) else Color("ed8f80")
-	var center := board_origin()+Vector3(cell.x+sz.x*0.5,0.095,cell.y+sz.y*0.5)
-	preview = Node3D.new()
-	world.add_child(preview)
-	preview.position = center
-	box(preview,Vector3.ZERO,Vector3(sz.x-0.08,0.05,sz.y-0.08),color)
-	if board.accepts(selected,cell,rotated):
-		model(preview,board.level.items[selected],sz,Vector3(0,0.065,0),rotated)
+	preview_target = center
+	preview_valid = valid
+	preview_marker.material_override = mat(color)
 
 func place_at(cell: Vector2i) -> void:
 	if mode != "play" or selected < 0: return
@@ -731,6 +841,24 @@ func win() -> void:
 	var p := panel(Rect2(25,36,670,0))
 	label(p,t(11),39)
 	label(p,"%s · %02d · %d" % [t(5),level_index+1,moves],27)
+	var stars := row(p)
+	stars.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in range(3):
+		var star := TextureRect.new()
+		star.texture = icon_texture("star_gold")
+		star.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		star.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		star.custom_minimum_size = Vector2(88,88)
+		star.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stars.add_child(star)
+		star.pivot_offset = Vector2(44,44)
+		var tw := star.create_tween()
+		tw.tween_interval(float(i)*0.065)
+		motion_tweens.add_appear(tw,star,{"duration":0.36})
+	var celebration := Node2D.new()
+	ui.add_child(celebration)
+	celebration.position = Vector2(360,290)
+	motion_confetti.burst(celebration)
 	var bottom := panel(Rect2(25,925,670,0))
 	label(bottom,t(14)+"  TV1-%02d" % (level_index+1),26)
 	button(bottom,t(21),func(): DisplayServer.clipboard_set("Tidyvanta TV1-%02d" % (level_index+1)))
