@@ -127,6 +127,16 @@ func verify_screen(name: String) -> void:
 		check(stylebox is StyleBoxTexture and (stylebox as StyleBoxTexture).texture != null,name+" missing reference skin "+b.text)
 		var r := b.get_global_rect()
 		check(bounds.grow(2).encloses(r),name+" button outside viewport: "+b.text)
+		if b.has_meta("play_control"):
+			var glyph: TextureRect = b.get_node("PlayGlyph")
+			check(glyph.texture!=null and glyph.texture.resource_path.contains("play_icon_"),"Play control glyph missing")
+			check(r.encloses(glyph.get_global_rect()),"Play glyph clipped")
+			if b.has_node("PlayCaption"):
+				var caption: Label = b.get_node("PlayCaption")
+				var font: Font = caption.get_theme_font("font")
+				var size_value: int = caption.get_theme_font_size("font_size")
+				check(size_value>=20 and font.get_string_size(caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_value).x<=caption.size.x,"Play caption clipped: "+caption.text)
+				check(r.encloses(caption.get_global_rect()),"Play caption outside control")
 		if b.has_meta("home_utility"):
 			var glyph: TextureRect = b.get_node("ButtonVisual/UtilityGlyph")
 			var caption: Label = b.get_node("ButtonVisual/UtilityCaption")

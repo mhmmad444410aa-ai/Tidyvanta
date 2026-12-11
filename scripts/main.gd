@@ -853,6 +853,41 @@ func show_levels(start: int) -> void:
 	text_at(daily_v,t(20),Rect2(82,9,220,108),23,CREAM)
 	reveal_screen()
 
+# Gameplay-only controls: separate skin and glyph, same native hit areas.
+func play_skin(kind: String, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var result := StyleBoxTexture.new()
+	result.texture = load("res://assets/ui/play_"+kind+".svg") as Texture2D
+	result.modulate_color = tint
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		result.set_texture_margin(side,16.0)
+		result.set_content_margin(side,0.0)
+	return result
+
+func play_control(parent: Control, rect: Rect2, title: String, action: Callable, kind: String, caption: bool = true) -> Button:
+	var b := premium_button(parent,rect,title,action,"cream_tile","",22,false)
+	b.set_meta("play_control",true)
+	b.add_theme_stylebox_override("normal",play_skin("action"))
+	b.add_theme_stylebox_override("hover",play_skin("action",Color(1.05,1.05,1.05)))
+	b.add_theme_stylebox_override("pressed",play_skin("action",Color(0.80,0.86,0.80)))
+	var glyph := TextureRect.new()
+	glyph.name = "PlayGlyph"
+	glyph.texture = load("res://assets/ui/play_icon_"+kind+".svg") as Texture2D
+	glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glyph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(glyph)
+	glyph.position = Vector2(10,10) if caption else Vector2(17,17)
+	glyph.size = Vector2(50,50) if caption else Vector2(46,46)
+	if caption:
+		var label := text_at(b,title,Rect2(65,7,rect.size.x-75,rect.size.y-14),25,CREAM)
+		label.name = "PlayCaption"
+		var font := label.get_theme_font("font")
+		var font_size := 25
+		while font_size>20 and font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>label.size.x-4:
+			font_size -= 1
+		label.add_theme_font_size_override("font_size",font_size)
+	return b
+
 func start_level(idx: int) -> void:
 	if not is_level_unlocked(idx): return
 	cam.size = 8.3
@@ -870,16 +905,18 @@ func start_level(idx: int) -> void:
 	board = Board.new(levels[idx])
 	build_world()
 	play_header = plate(ui,Rect2(16,8-extra_height()*0.5,688,100))
+	play_header.add_theme_stylebox_override("panel",play_skin("panel"))
 	play_header.name = "PlayHeader"
-	toolbar_button(play_header,Rect2(9,8,84,91),t(10),show_home,"home",false)
-	toolbar_button(play_header,Rect2(97,8,84,91),t(9),func(): start_level(level_index),"reset",false)
-	text_at(play_header,t(5)+" %02d / %02d" % [idx+1,levels.size()],Rect2(184,9,285,47),29,INK)
-	progress = text_at(play_header,"",Rect2(184,60,285,36),21,INK)
+	play_control(play_header,Rect2(10,10,80,80),t(10),show_home,"home",false)
+	play_control(play_header,Rect2(98,10,80,80),t(9),func(): start_level(level_index),"reset",false)
+	text_at(play_header,t(5)+" %02d / %02d" % [idx+1,levels.size()],Rect2(184,9,285,47),30,CREAM)
+	progress = text_at(play_header,"",Rect2(184,55,285,38),23,CREAM)
 	stage_bar = make_progress(play_header,Rect2(472,39,197,27),board.level.items.size(),0)
 	var tray_height := 220.0 if board.level.items.size()<=4 else 302.0
 	play_tray = plate(ui,Rect2(16,1272.0+extra_height()*0.5-tray_height,688,tray_height))
 	play_tray.name = "PlayTray"
-	status = text_at(play_tray,t(6),Rect2(14,2,660,30),20,INK)
+	play_tray.add_theme_stylebox_override("panel",play_skin("panel"))
+	status = text_at(play_tray,t(6),Rect2(14,2,660,30),22,CREAM)
 	inventory = Control.new()
 	inventory.name = "ItemTray"
 	inventory.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -887,9 +924,9 @@ func start_level(idx: int) -> void:
 	inventory.position = Vector2(14,34)
 	inventory.size = Vector2(660,92 if board.level.items.size()<=4 else 172)
 	var bottom_y := tray_height-78.0
-	toolbar_button(play_tray,Rect2(12,bottom_y,213,72),t(7),rotate_selected,"rotate")
-	toolbar_button(play_tray,Rect2(237,bottom_y,213,72),t(8),return_selected,"return")
-	toolbar_button(play_tray,Rect2(462,bottom_y,213,72),t(17),show_hint,"hint")
+	play_control(play_tray,Rect2(12,bottom_y,213,72),t(7),rotate_selected,"rotate")
+	play_control(play_tray,Rect2(237,bottom_y,213,72),t(8),return_selected,"return")
+	play_control(play_tray,Rect2(462,bottom_y,213,72),t(17),show_hint,"hint")
 	refresh_inventory()
 	fit_play_area.call_deferred()
 	finish_play_layout.call_deferred()
@@ -928,11 +965,14 @@ func material_skin(key: String, color: Color, stage: bool = false, metallic: flo
 			mat3.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	if key == "backdrop":
 		mat3.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat3.albedo_texture = premium_texture("green_surface")
+		mat3.albedo_texture = load("res://assets/ui/play_ground_"+str(board.level.theme)+".svg") as Texture2D
 	elif key.begins_with("cell_"):
-		mat3.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat3.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 		mat3.normal_enabled = false
-	if mat3.albedo_texture == null and key in ["wood","cell_wood"]:
+		mat3.roughness = 0.88
+		mat3.metallic_specular = 0.20
+		mat3.albedo_texture = load("res://assets/ui/play_cell.svg") as Texture2D
+	if mat3.albedo_texture == null and key == "wood":
 		mat3.albedo_texture = premium_texture("wood_grain")
 	mat3.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	surface_materials[id] = mat3
@@ -947,15 +987,19 @@ func build_world() -> void:
 	var w := float(board.level.w)
 	var h := float(board.level.h)
 	var room: String = board.level.theme
-	var frame_color: Color = {"drawer":Color("d8b78d"),"fridge":Color("b9d2c8"),"closet":Color("c9a17b")}[room]
+	var frame_color: Color = {"drawer":Color("edd3a6"),"fridge":Color("a4c9cc"),"closet":Color("c7a17f")}[room]
 	var wood := material_skin("enamel" if room=="fridge" else "wood",frame_color,room=="drawer")
-	var rim := material_skin("rim",frame_color.lightened(0.18))
-	var floor_mat := material_skin("backdrop",Color("9cb39b"))
+	wood.roughness = 0.74
+	wood.metallic_specular = 0.28
+	var rim := material_skin("rim",{"drawer":Color("a86d37"),"fridge":Color("6a9da4"),"closet":Color("8e6044")}[room])
+	rim.roughness = 0.74
+	rim.metallic_specular = 0.22
+	var floor_mat := material_skin("backdrop",Color.WHITE)
 	var brass := material_skin("brass",Color("d8ad60"),false,0.72)
-	var base_mat := material_skin("base",frame_color.darkened(0.18),room=="drawer")
+	var base_mat := material_skin("base",frame_color.darkened(0.12),false)
 	# A separate large 3D surface grounds the drawer; no 2D screenshot covers the play area.
 	var floor_mesh := PlaneMesh.new()
-	floor_mesh.size = Vector2(26,26)
+	floor_mesh.size = Vector2(13,13)
 	var ground := mesh(world,floor_mesh,Vector3(0,-0.69,0),Color.WHITE)
 	ground.material_override = floor_mat
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -964,9 +1008,8 @@ func build_world() -> void:
 	for y in range(int(h)):
 		for x in range(int(w)):
 			var zone: String = board.level.zones[y][x]
-			var color: Color = Color("d7b98d") if zone=="." else (Color("91b89a") if zone=="A" else Color("d4a38e"))
-			if room=="fridge" and zone==".": color = Color("c6ded5")
-			var cell := skin_box(board_origin()+Vector3(x+0.5,-0.015,y+0.5),Vector3(0.965,0.075,0.965),material_skin("cell_"+("wood" if room=="drawer" else "fabric" if room=="closet" else "enamel"),color,room!="drawer" and zone=="."))
+			var color: Color = {"drawer":Color("e8cda3"),"fridge":Color("c7e0dd"),"closet":Color("dfc3ae")}[room] if zone=="." else (Color("92bf9d") if zone=="A" else Color("d5a18b"))
+			var cell := skin_box(board_origin()+Vector3(x+0.5,-0.015,y+0.5),Vector3(0.976,0.075,0.976),material_skin("cell_"+("wood" if room=="drawer" else "fabric" if room=="closet" else "enamel"),color,room!="drawer" and zone=="."))
 			cell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for z in [-h/2-0.12,h/2+0.12]:
 		skin_box(Vector3(0,0.17,z),Vector3(w+0.5,0.44,0.2),wood)
@@ -1104,9 +1147,9 @@ func refresh_inventory() -> void:
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(image)
-		image.position = Vector2(5,2)
-		image.size = Vector2(112,74)
-		var caption := text_at(b,"",Rect2(117,12,41,50),17,INK)
+		image.position = Vector2(3,2)
+		image.size = Vector2(119,74)
+		var caption := text_at(b,"",Rect2(121,12,39,50),18,INK)
 		caption.text_direction = Control.TEXT_DIRECTION_LTR
 		caption.name = "Caption"
 		inventory_buttons[i] = b
@@ -1122,6 +1165,9 @@ func update_inventory() -> void:
 		caption.text = b.text
 		var art := "gold_tile" if selected==id else "cream_tile"
 		set_button_skin(b,art,18.0)
+		b.add_theme_stylebox_override("normal",play_skin("item_selected" if selected==id else "item"))
+		b.add_theme_stylebox_override("hover",play_skin("item_selected" if selected==id else "item"))
+		b.add_theme_stylebox_override("pressed",play_skin("item_selected"))
 		var item_image: TextureRect = b.get_node("RealItemPreview")
 		item_image.modulate = Color(0.68,0.78,0.72) if board.placed.has(id) and selected!=id else Color.WHITE
 	progress.text = str(LEVEL_WORDS[locale][0])+"  "+"\u2066%d / %d   ·   %d\u2069" % [board.placed.size(),board.level.items.size(),moves]
