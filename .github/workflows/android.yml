@@ -186,6 +186,17 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash tools/verify_android_install.sh
+      - name: Upload Android installation diagnostics even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tidyvanta-Android-diagnostics
+          path: |
+            build/android-*.txt
+            build/android-*.png
+            build/apk-badging.txt
+            build/test-certificate.txt
+          if-no-files-found: ignore
       - name: Optional production signing
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
