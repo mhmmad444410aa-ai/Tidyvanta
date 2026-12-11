@@ -909,7 +909,10 @@ func start_level(idx: int) -> void:
 	play_header.name = "PlayHeader"
 	play_control(play_header,Rect2(10,10,80,80),t(10),show_home,"home",false)
 	play_control(play_header,Rect2(98,10,80,80),t(9),func(): start_level(level_index),"reset",false)
-	text_at(play_header,t(5)+" %02d / %02d" % [idx+1,levels.size()],Rect2(184,9,285,47),30,CREAM)
+	text_at(play_header,t(5),Rect2(184,9,128,47),27,CREAM)
+	var stage_number := text_at(play_header,"%02d / %02d" % [idx+1,levels.size()],Rect2(312,9,157,47),29,CREAM)
+	stage_number.name = "StageNumber"
+	stage_number.text_direction = Control.TEXT_DIRECTION_LTR
 	progress = text_at(play_header,"",Rect2(184,55,285,38),23,CREAM)
 	stage_bar = make_progress(play_header,Rect2(472,39,197,27),board.level.items.size(),0)
 	var tray_height := 220.0 if board.level.items.size()<=4 else 302.0
@@ -983,8 +986,89 @@ func material_skin(key: String, color: Color, stage: bool = false, metallic: flo
 	surface_materials[id] = mat3
 	return mat3
 
+# Chamfered solid geometry, with exact original exterior dimensions.
+var frame_mesh_cache: Dictionary = {}
+
+func chamfer_face(surface: SurfaceTool, points: Array[Vector3], normal: Vector3) -> void:
+	if (points[1]-points[0]).cross(points[2]-points[0]).dot(normal)>0:
+		points.reverse()
+	for j in range(1,points.size()-1):
+		for idx in [0,j,j+1]:
+			var p: Vector3 = points[idx]
+			surface.set_normal(normal)
+			var uv := Vector2(p.x,p.z)
+			if absf(normal.y)<0.5:
+				uv = Vector2(p.z if absf(normal.x)>absf(normal.z) else p.x,p.y)
+			surface.set_uv(uv)
+			surface.add_vertex(p)
+
+func chamfered_box(size3: Vector3, amount: float) -> ArrayMesh:
+	var bevel := minf(amount,minf(size3.x,minf(size3.y,size3.z))*0.24)
+	var key := str(size3)+":"+str(bevel)
+	if frame_mesh_cache.has(key): return frame_mesh_cache[key]
+	var extent := size3*0.5
+	var inset := extent-Vector3.ONE*bevel
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for axis in range(3):
+		var u := (axis+1)%3
+		var v := (axis+2)%3
+		for sign_value in [-1.0,1.0]:
+			var normal := Vector3.ZERO
+			normal[axis] = sign_value
+			var face: Array[Vector3] = []
+			for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+				var p := Vector3.ZERO
+				p[axis] = extent[axis]*sign_value
+				p[u] = inset[u]*corner.x
+				p[v] = inset[v]*corner.y
+				face.append(p)
+			chamfer_face(surface,face,normal)
+	for axis in range(3):
+		var u := (axis+1)%3
+		var v := (axis+2)%3
+		for sign_u in [-1.0,1.0]:
+			for sign_v in [-1.0,1.0]:
+				var edge: Array[Vector3] = []
+				for end_sign in [-1.0,1.0]:
+					var p := Vector3.ZERO
+					p[axis] = end_sign*inset[axis]
+					p[u] = sign_u*extent[u]
+					p[v] = sign_v*inset[v]
+					edge.append(p)
+				for end_sign in [1.0,-1.0]:
+					var p := Vector3.ZERO
+					p[axis] = end_sign*inset[axis]
+					p[u] = sign_u*inset[u]
+					p[v] = sign_v*extent[v]
+					edge.append(p)
+				var normal := Vector3.ZERO
+				normal[u] = sign_u
+				normal[v] = sign_v
+				chamfer_face(surface,edge,normal.normalized())
+	for x in [-1.0,1.0]:
+		for y in [-1.0,1.0]:
+			for z in [-1.0,1.0]:
+				var direction := Vector3(x,y,z)
+				var corners: Array[Vector3] = []
+				for axis in range(3):
+					var p := inset*direction
+					p[axis] = extent[axis]*direction[axis]
+					corners.append(p)
+				chamfer_face(surface,corners,direction.normalized())
+	var result := surface.commit()
+	frame_mesh_cache[key] = result
+	return result
+
 func skin_box(pos: Vector3, size3: Vector3, material: StandardMaterial3D) -> MeshInstance3D:
-	var b := box(world,pos,size3,Color.WHITE)
+	var shape: Mesh
+	if size3.y>0.10:
+		shape = chamfered_box(size3,0.045)
+	else:
+		var flat := BoxMesh.new()
+		flat.size = size3
+		shape = flat
+	var b := mesh(world,shape,pos,Color.WHITE)
 	b.material_override = material
 	return b
 
@@ -992,11 +1076,11 @@ func build_world() -> void:
 	var w := float(board.level.w)
 	var h := float(board.level.h)
 	var room: String = board.level.theme
-	var frame_color: Color = {"drawer":Color("edd3a6"),"fridge":Color("a4c9cc"),"closet":Color("c7a17f")}[room]
+	var frame_color: Color = {"drawer":Color("c8aa82"),"fridge":Color("91b7bd"),"closet":Color("b58c70")}[room]
 	var wood := material_skin("enamel" if room=="fridge" else "wood",frame_color,room=="drawer")
 	wood.roughness = 0.74
 	wood.metallic_specular = 0.28
-	var rim := material_skin("rim",{"drawer":Color("a86d37"),"fridge":Color("6a9da4"),"closet":Color("8e6044")}[room])
+	var rim := material_skin("rim",{"drawer":Color("89643f"),"fridge":Color("57838b"),"closet":Color("785642")}[room])
 	rim.roughness = 0.74
 	rim.metallic_specular = 0.22
 	var floor_mat := material_skin("backdrop",Color.WHITE)
@@ -1013,7 +1097,7 @@ func build_world() -> void:
 	for y in range(int(h)):
 		for x in range(int(w)):
 			var zone: String = board.level.zones[y][x]
-			var color: Color = {"drawer":Color("e8cda3"),"fridge":Color("c7e0dd"),"closet":Color("dfc3ae")}[room] if zone=="." else (Color("92bf9d") if zone=="A" else Color("d5a18b"))
+			var color: Color = {"drawer":Color("cbb58f"),"fridge":Color("c7e0dd"),"closet":Color("cbb09d")}[room] if zone=="." else (Color("83aa90") if zone=="A" else Color("c08c78"))
 			var cell := skin_box(board_origin()+Vector3(x+0.5,-0.015,y+0.5),Vector3(0.976,0.075,0.976),material_skin("cell_"+("wood" if room=="drawer" else "fabric" if room=="closet" else "enamel"),color,room!="drawer" and zone=="."))
 			cell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for z in [-h/2-0.12,h/2+0.12]:
