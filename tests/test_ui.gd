@@ -190,6 +190,7 @@ func verify_large_board() -> void:
 			var color := rendered.get_pixel(x,y)
 			sampled += 1
 			if minf(color.r,minf(color.g,color.b))>0.93: bright += 1
+	print("Level %02d: near-white board pixels %.2f%%" % [game.level_index+1,100.0*float(bright)/maxi(1,sampled)])
 	check(sampled>0 and float(bright)/maxi(1,sampled)<0.18,"Board overexposed")
 	var baseline_width: float = root.get_visible_rect().size.x*float(game.board.level.w)/8.3
 	check(inner.size.x>=baseline_width*1.25,"Board width has not increased enough")

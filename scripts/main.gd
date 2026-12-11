@@ -969,8 +969,13 @@ func material_skin(key: String, color: Color, stage: bool = false, metallic: flo
 	elif key.begins_with("cell_"):
 		mat3.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 		mat3.normal_enabled = false
-		mat3.roughness = 0.88
-		mat3.metallic_specular = 0.20
+		# Grid surfaces must receive shadows, but not inherit glossy stage maps.
+		# Use a matte material with controlled albedo for bright fridge enamel.
+		mat3.roughness_texture = null
+		mat3.roughness = 1.0
+		mat3.metallic_specular = 0.0
+		if key == "cell_enamel":
+			mat3.albedo_color = color.darkened(0.17)
 		mat3.albedo_texture = load("res://assets/ui/play_cell.svg") as Texture2D
 	if mat3.albedo_texture == null and key == "wood":
 		mat3.albedo_texture = premium_texture("wood_grain")
