@@ -57,6 +57,17 @@ func verify_screen(name: String) -> void:
 		check(stylebox is StyleBoxTexture and (stylebox as StyleBoxTexture).texture != null,name+" missing reference skin "+b.text)
 		var r := b.get_global_rect()
 		check(bounds.grow(2).encloses(r),name+" button outside viewport: "+b.text)
+		if b.has_meta("home_utility"):
+			var glyph: TextureRect = b.get_node("ButtonVisual/UtilityGlyph")
+			var caption: Label = b.get_node("ButtonVisual/UtilityCaption")
+			var font: Font = caption.get_theme_font("font")
+			var font_size: int = caption.get_theme_font_size("font_size")
+			check(glyph.texture!=null and glyph.texture.resource_path.contains("home_icon_"),name+" utility glyph missing")
+			check(font_size>=24,name+" utility caption too small")
+			check(font.get_string_size(caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x<=caption.size.x,name+" utility caption horizontally clipped: "+caption.text)
+			check(font.get_height(font_size)<=caption.size.y,name+" utility caption vertically clipped: "+caption.text)
+			check(caption.position.y+caption.size.y<=b.size.y-18,name+" utility caption too close to frame")
+			check(glyph.position.y+glyph.size.y<caption.position.y,name+" utility icon overlaps caption")
 		if b.has_node("ButtonVisual"):
 			var visual: Control = b.get_node("ButtonVisual")
 			check(r.grow(2).encloses(visual.get_global_rect()),name+" button artwork outside hit area: "+b.text)

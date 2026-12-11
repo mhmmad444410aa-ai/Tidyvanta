@@ -562,9 +562,33 @@ func home_room(rect: Rect2, kind: String, title: String, action: Callable) -> Bu
 
 func home_utility(rect: Rect2, title: String, action: Callable, art: String) -> void:
 	var b := home_button(rect,title,action,"utility")
+	b.set_meta("home_utility",true)
 	var visual: Control = b.get_node("ButtonVisual")
-	picture(visual,art,Rect2(39,6,rect.size.x-78,rect.size.y-53))
-	text_at(visual,title,Rect2(5,rect.size.y-42,rect.size.x-10,30),23,CREAM)
+	# Standalone transparent glyph, not a miniature second button.
+	var glyph := TextureRect.new()
+	glyph.name = "UtilityGlyph"
+	var icon_key := "sound_off" if art=="sound" and not sound_enabled else art
+	glyph.texture = load("res://assets/ui/home_icon_"+icon_key+".svg") as Texture2D
+	glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glyph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visual.add_child(glyph)
+	glyph.position = Vector2((rect.size.x-76.0)*0.5,12)
+	glyph.size = Vector2(76,76)
+	# The sound glyph communicates state; keep the visible caption short in all locales.
+	var caption := text_at(visual,t(16) if art=="sound" else title,Rect2(15,92,rect.size.x-30,42),28,CREAM)
+	caption.name = "UtilityCaption"
+	var bold_font := FontVariation.new()
+	bold_font.base_font = caption.get_theme_font("font")
+	bold_font.variation_embolden = 0.65
+	caption.add_theme_font_override("font",bold_font)
+	var font_size := 28
+	while font_size>24 and bold_font.get_string_size(caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>caption.size.x-4:
+		font_size -= 1
+	caption.add_theme_font_size_override("font_size",font_size)
+	caption.add_theme_color_override("font_shadow_color",Color(0.03,0.12,0.06,0.8))
+	caption.add_theme_constant_override("shadow_offset_x",0)
+	caption.add_theme_constant_override("shadow_offset_y",2)
 
 func show_home() -> void:
 	mode = "home"
@@ -603,10 +627,10 @@ func show_home() -> void:
 	picture(daily_visual,"daily",Rect2(12,2,90,90))
 	text_at(daily_visual,t(20),Rect2(112,0,452,94),33,CREAM)
 	text_at(daily_visual,"›",Rect2(565,0,50,94),49,CREAM)
-	var utility_y := top+1280+h-149.0
-	home_utility(Rect2(68,utility_y,184,130),extra(1),show_settings,"settings")
-	home_utility(Rect2(268,utility_y,184,130),t(15),show_language,"language")
-	home_utility(Rect2(468,utility_y,184,130),t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,"sound")
+	var utility_y := top+1280+h-174.0
+	home_utility(Rect2(40,utility_y,204,156),extra(1),show_settings,"settings")
+	home_utility(Rect2(258,utility_y,204,156),t(15),show_language,"language")
+	home_utility(Rect2(476,utility_y,204,156),t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,"sound")
 	reveal_screen()
 
 func show_settings() -> void:
