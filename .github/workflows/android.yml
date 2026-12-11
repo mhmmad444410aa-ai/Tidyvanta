@@ -10,7 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       GODOT_VERSION: 4.7.2
     steps:
@@ -51,18 +51,24 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
           cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
           godot --version
+      # Stable QA signing only; never use this cache for production keys.
+      - name: Restore dedicated QA debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/tidyvanta-qa.keystore
+          key: tidyvanta-qa-debug-signing-v1
       - name: Configure Android export
         run: |
           mkdir -p "$HOME/.config/godot" "$HOME/.android" build
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
-            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname 'CN=Android Debug,O=Android,C=US' -keyalg RSA -keysize 2048 -validity 10000
+          if [ ! -f "$HOME/.android/tidyvanta-qa.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/tidyvanta-qa.keystore" -storepass android -keypass android -alias androiddebugkey -dname 'CN=Android Debug,O=Android,C=US' -keyalg RSA -keysize 2048 -validity 10000
           fi
           cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/java_sdk_path = "$JAVA_HOME"
           export/android/android_sdk_path = "$ANDROID_HOME"
-          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore = "$HOME/.android/tidyvanta-qa.keystore"
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           SETTINGS
@@ -127,12 +133,59 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
-          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/tidyvanta-qa.keystore"
+          set -euo pipefail
+          # The isolated test package cannot conflict with any old production/debug installation.
+          cp export_presets.cfg "$RUNNER_TEMP/tidyvanta-export-presets.cfg"
+          trap 'cp "$RUNNER_TEMP/tidyvanta-export-presets.cfg" export_presets.cfg' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("export_presets.cfg")
+          s = p.read_text()
+          replacements = {
+              'package/unique_name="com.mhmmad.tidyvanta"': 'package/unique_name="com.mhmmad.tidyvanta.qa"',
+              'package/name="Tidyvanta"': 'package/name="Tidyvanta QA"',
+              'architectures/x86_64=false': 'architectures/x86_64=true',
+              'version/code=8': 'version/code=9',
+              'version/name="0.5.1"': 'version/name="0.5.2-qa"',
+          }
+          for old, new in replacements.items():
+              assert old in s, old
+              s = s.replace(old, new)
+          p.write_text(s)
+          PY
           godot --headless --path . --export-debug Android build/Tidyvanta-test.apk
           test -s build/Tidyvanta-test.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs build/Tidyvanta-test.apk | tee build/test-certificate.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs build/Tidyvanta-test.apk | tee build/test-certificate.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/Tidyvanta-test.apk > build/apk-badging.txt
+          cat build/apk-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta.qa'" build/apk-badging.txt
+          grep -F "x86_64" build/apk-badging.txt
+          grep -F "arm64-v8a" build/apk-badging.txt
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("build/Tidyvanta-test.apk") as z:
+              assert z.testzip() is None, "APK ZIP checksum failure"
+              assert len(z.namelist()) == len(set(z.namelist())), "Duplicate APK entries"
+              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+                  assert "lib/" + abi + "/libgodot_android.so" in z.namelist(), abi
+          PY
           sha256sum build/Tidyvanta-test.apk > build/test-checksum.sha256
           python3 -c 'import os; n=os.path.getsize("build/Tidyvanta-test.apk"); print("Actual APK size: %.2f MB" % (n/1000000)); open("build/apk-size.txt","w").write(str(n)+" bytes\\n"); print("100 MB target:", "met" if n>=100000000 else "not met")'
+      - name: Enable hardware acceleration for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch exact QA APK on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash tools/verify_android_install.sh
       - name: Optional production signing
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
