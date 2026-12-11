@@ -66,6 +66,13 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           SETTINGS
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install GLB compatibility converter
+        run: |
+          npm install --global @gltf-transform/cli@4.5.1
+          gltf-transform --version
       - name: Import licensed external models
         run: |
           python3 tools/import_kenney.py
@@ -76,7 +83,7 @@ jobs:
         run: |
           set -o pipefail
           godot --headless --editor --path . --import 2>&1 | tee /tmp/import.log
-          ! grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Can't open file from path|Failed to load texture" /tmp/import.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Can't open file from path|Failed to load texture|Error importing|Can't import file" /tmp/import.log
       - name: Render real 3D inventory artwork
         run: |
           set -euo pipefail
