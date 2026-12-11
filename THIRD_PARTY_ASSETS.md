@@ -23,3 +23,6 @@ Compatibility fix: the four models requiring KHR_mesh_quantization are converted
 
 ## Portrait refinement
 Milk replaces the previous jug with the already verified CC0 drink_carton_01 geometry, using distinct broad proportions and original blue packaging. Juice proportions are adjusted separately. Satin cutlery material overrides are instance-local. All stage item footprints and both rotation states are tested; source hashes remain pinned.
+
+## Material lifetime and fabric finish
+Cutlery keeps the shared imported mesh material alive in the asset library instead of allocating per-drag overrides. The previous 38 null-material messages are now treated as CI failures, not ignored. Shirt, towel and bag retain their source albedo images, geometry and slots, with restrained color/roughness and original woven normal detail only when UV-compatible and no existing normal texture is present. Cheese and milk brightness is reduced. Desktop drag stress reports frame timing and memory; physical Android validation is separate.

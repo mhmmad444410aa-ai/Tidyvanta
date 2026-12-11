@@ -116,6 +116,52 @@ func verify_inventory_drag() -> void:
 	check(game.board.placed[id]==prior and game.moves==moves,"Invalid drop mutated puzzle")
 	print("Drag checks: inventory centre, real pointer release, regrab and invalid-drop rollback")
 
+# Rendered desktop pointer stress test; not a physical Android measurement.
+func verify_drag_stress() -> void:
+	var witness: Dictionary = game.board.level.solution[1]
+	var id := int(witness.id)
+	game.select_piece(id)
+	game.rotated = witness.rot
+	var b: Button = game.inventory_buttons[id]
+	var source := b.get_global_rect().get_center()
+	var sz: Vector2i = game.board.size_of(id,witness.rot)
+	var target3: Vector3 = game.board_origin()+Vector3(float(witness.x)+sz.x*0.5,0.08,float(witness.y)+sz.y*0.5)
+	var target: Vector2 = game.cam.unproject_position(target3)+Vector2(0,game.DRAG_LIFT_PX)
+	var original: Dictionary = game.board.placed.duplicate(true)
+	var moves_before: int = game.moves
+	var elapsed: Array[float] = []
+	var stable_children: int = game.world.get_child_count()
+	var before_memory := Performance.get_monitor(Performance.MEMORY_STATIC)
+	for attempt in range(12):
+		pointer_move(source)
+		await process_frame
+		pointer_button(source,true)
+		for fraction in [0.5,0.75,1.0]:
+			var start := Time.get_ticks_usec()
+			pointer_move(source.lerp(target,fraction),true)
+			await process_frame
+			await RenderingServer.frame_post_draw
+			elapsed.append(float(Time.get_ticks_usec()-start)/1000.0)
+		pointer_move(source,true)
+		pointer_button(source,false)
+		await process_frame
+		await process_frame
+		check(not game.dragging_from_inventory and not game.dragging,"Stress drag left capture active")
+		check(not is_instance_valid(game.preview),"Stress drag left a preview")
+		check(game.board.placed==original and game.moves==moves_before,"Stress cancellation changed board")
+		check(game.world.get_child_count()==stable_children,"Stress drag left scene nodes")
+	await settle()
+	elapsed.sort()
+	var p95: float = elapsed[mini(elapsed.size()-1,int(ceil(elapsed.size()*0.95))-1)]
+	var after_memory := Performance.get_monitor(Performance.MEMORY_STATIC)
+	var report := {"environment":"Linux software-rendered desktop, not Android","gestures":12,"rendered_samples":elapsed.size(),"median_frame_ms":elapsed[int(elapsed.size()/2)],"p95_frame_ms":p95,"static_memory_before_bytes":before_memory,"static_memory_after_bytes":after_memory,"world_children_before":stable_children,"world_children_after":game.world.get_child_count()}
+	var f := FileAccess.open("res://build/drag-performance.json",FileAccess.WRITE)
+	check(f!=null,"Performance evidence cannot be saved")
+	if f!=null:
+		f.store_string(JSON.stringify(report,"  "))
+		f.close()
+	print("Desktop drag stress: ",JSON.stringify(report))
+
 func verify_screen(name: String) -> void:
 	var buttons: Array[Button] = []
 	collect_buttons(game.get_node("GameUI"),buttons)
@@ -370,6 +416,7 @@ func run() -> void:
 		await settle()
 		check(game.board.placed.has(int(first.id)),"Real board pointer placement failed")
 		await verify_inventory_drag()
+		await verify_drag_stress()
 		verify_screen("play_drag_checked")
 		for witness in game.board.level.solution:
 			game.select_piece(int(witness.id))

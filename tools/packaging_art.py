@@ -21,7 +21,7 @@ GLYPHS={
 def png(kind):
     palette={
         "juice":((255,232,180),(223,120,40),(99,60,25),"JUICE"),
-        "milk":((226,241,245),(39,103,149),(21,62,98),"MILK"),
+        "milk":((206,224,231),(39,103,149),(21,62,98),"MILK"),
         "jar":((250,220,149),(159,101,39),(97,61,30),"HONEY")
     }
     base,accent,ink,word=palette[kind]
@@ -41,7 +41,7 @@ def png(kind):
     panel=W//panels
     rect(0,0,W,23,accent)
     rect(0,25,W,30,ink)
-    rect(0,47,W,202,(255,247,223) if kind!="milk" else (248,253,254))
+    rect(0,47,W,202,(255,247,223) if kind!="milk" else (218,233,238))
     rect(0,48,W,57,accent);rect(0,192,W,201,accent)
     rect(0,218,W,256,accent)
     for i in range(panels):

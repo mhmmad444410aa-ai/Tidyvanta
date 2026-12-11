@@ -60,9 +60,18 @@ def download(root,item):
             raise ValueError("triangle count changed "+kind)
         if len(converted.get("materials",[]))!=len(doc.get("materials",[])) or len(converted.get("images",[]))!=len(doc.get("images",[])):
             raise ValueError("material/image count changed "+kind)
+        from fabric_finish import refine
+        result,added_images=refine(result,kind)
+        refined=document(result,kind)
+        if triangles(refined)!=count or len(refined.get("materials",[]))!=len(doc.get("materials",[])):
+            raise ValueError("fabric refinement altered geometry or material slots "+kind)
+        if len(refined.get("images",[]))!=len(doc.get("images",[]))+added_images:
+            raise ValueError("fabric refinement lost source images "+kind)
+        out.write_bytes(result)
+        print("Fabric/color refinement:",kind,"added detail images:",added_images,flush=True)
         final_hash=hashlib.sha256(result).hexdigest()
         print("New external model:",kind,"triangles:",count,"dequantized:",quantized,"SHA256:",final_hash,flush=True)
-        return kind,{"path":"res://"+out.relative_to(root).as_posix(),"source":url,"asset_page":page,"creator":creator,"license":"CC0-1.0","sha256":final_hash,"source_sha256":digest,"bytes":len(result),"triangles":count,"changes":"original embedded materials retained; dequantized for Godot" if quantized else "original embedded materials retained"}
+        return kind,{"path":"res://"+out.relative_to(root).as_posix(),"source":url,"asset_page":page,"creator":creator,"license":"CC0-1.0","sha256":final_hash,"source_sha256":digest,"bytes":len(result),"triangles":count,"changes":"original albedo images retained; color/roughness refinement and woven detail when UV-compatible; dequantized for Godot" if quantized else "original embedded materials retained"}
     finally:temp.unlink(missing_ok=True)
 def install(root):
     with ThreadPoolExecutor(max_workers=3) as pool:

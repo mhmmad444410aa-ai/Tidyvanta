@@ -90,11 +90,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y xvfb libgl1-mesa-dri
           timeout 150s xvfb-run -a -s "-screen 0 1024x1600x24" env LIBGL_ALWAYS_SOFTWARE=1 godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/render_item_icons.gd 2>&1 | tee /tmp/item-art.log
-          ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/item-art.log
+          ! grep -E 'ERROR:|SCRIPT ERROR|Parse Error|Failed to load script' /tmp/item-art.log
           godot --headless --editor --path . --import 2>&1 | tee /tmp/art-import.log
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/art-import.log
       - name: Verify imported 3D models
-        run: godot --headless --path . --script res://tests/test_assets.gd
+        run: |
+          set -euo pipefail
+          godot --headless --path . --script res://tests/test_assets.gd 2>&1 | tee /tmp/assets.log
+          ! grep -E 'ERROR:|SCRIPT ERROR|Parse Error' /tmp/assets.log
       - name: Test puzzle engine
         run: godot --headless --path . --script res://tests/test_board.gd
       - name: Smoke test main scene
@@ -106,7 +109,7 @@ jobs:
         run: |
           set -euo pipefail
           timeout 180s xvfb-run -a -s "-screen 0 1024x1600x24" env LIBGL_ALWAYS_SOFTWARE=1 godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 432x960 --script res://tests/test_ui.gd 2>&1 | tee /tmp/ui.log
-          ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/ui.log
+          ! grep -E 'ERROR:|SCRIPT ERROR|Parse Error|Failed to load script' /tmp/ui.log
       - name: Upload visual test evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -114,6 +117,7 @@ jobs:
           name: Tidyvanta-UI-screenshots
           path: |
             build/screenshots/
+            build/drag-performance.json
             data/model_provenance.json
             data/premium_materials.json
             assets/premium/items/

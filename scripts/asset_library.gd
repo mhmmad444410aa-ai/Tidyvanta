@@ -2,6 +2,7 @@ extends RefCounted
 # Manifest generated from the official CC0 archives before editor import.
 var paths: Dictionary = {}
 var scenes: Dictionary = {}
+var satin_materials: Dictionary = {}
 
 func _init() -> void:
 	if FileAccess.file_exists("res://data/model_manifest.json"):
@@ -70,18 +71,20 @@ func attach(kind: String, parent: Node3D, footprint: Vector2, height: float = 1.
 	orient.position -= Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
 	return pivot
 
-# Instance material overrides avoid modifying shared imported resources.
+# The curated cutlery uses its own imported mesh materials. Keep them alive
+# alongside the PackedScene, rather than allocating surface overrides per drag.
 func apply_satin_metal(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mesh_instance := node as MeshInstance3D
 		if mesh_instance.mesh != null:
 			for i in range(mesh_instance.mesh.get_surface_count()):
-				var original := mesh_instance.get_active_material(i)
+				var original := mesh_instance.mesh.surface_get_material(i)
 				if original is StandardMaterial3D:
-					var satin := original.duplicate() as StandardMaterial3D
-					satin.metallic = 0.10
-					satin.roughness = 0.78
-					satin.metallic_specular = 0.12
-					mesh_instance.set_surface_override_material(i,satin)
+					var key := original.get_instance_id()
+					if not satin_materials.has(key):
+						original.metallic = 0.10
+						original.roughness = 0.78
+						original.metallic_specular = 0.12
+						satin_materials[key] = original
 	for child in node.get_children():
 		apply_satin_metal(child)
