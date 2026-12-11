@@ -590,6 +590,19 @@ func home_utility(rect: Rect2, title: String, action: Callable, art: String) -> 
 	caption.add_theme_constant_override("shadow_offset_x",0)
 	caption.add_theme_constant_override("shadow_offset_y",2)
 
+# Home-only illustration. It is never a hit target or a gameplay surface.
+func home_scene_background() -> void:
+	var h := extra_height()
+	var backdrop := TextureRect.new()
+	backdrop.name = "HomeSceneBackground"
+	backdrop.texture = preload("res://assets/ui/home_scene.svg")
+	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	backdrop.stretch_mode = TextureRect.STRETCH_SCALE
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(backdrop)
+	backdrop.position = Vector2(0,-h*0.5)
+	backdrop.size = Vector2(720,1280+h)
+
 func show_home() -> void:
 	mode = "home"
 	home_action_pending = false
@@ -598,7 +611,7 @@ func show_home() -> void:
 	clear_world()
 	world.hide()
 	clear_ui()
-	menu_background(false)
+	home_scene_background()
 	var h := extra_height()
 	var top := -h*0.5
 	var hero_height := 265.0+h*0.18
