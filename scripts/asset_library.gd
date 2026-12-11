@@ -47,14 +47,23 @@ func attach(kind: String, parent: Node3D, footprint: Vector2, height: float = 1.
 	var obj := scene.instantiate() as Node3D
 	if obj == null:
 		return null
-	var bounds := bounds_of(obj)
+	var orient := Node3D.new()
+	orient.add_child(obj)
+	var bounds := bounds_of(orient)
 	if bounds.size.x < 0.00001 or bounds.size.z < 0.00001 or bounds.size.y < 0.00001:
-		obj.free()
+		orient.free()
 		return null
+	# Fit the long axis to the logical rectangular footprint, without stretching.
+	if str(paths.get(kind,"")).contains("/external_curated/") and absf(footprint.x-footprint.y)>0.05:
+		var normal_fit := minf(footprint.x/bounds.size.x,footprint.y/bounds.size.z)
+		var turned_fit := minf(footprint.x/bounds.size.z,footprint.y/bounds.size.x)
+		if turned_fit>normal_fit*1.10:
+			orient.rotation.y = PI/2.0
+			bounds = bounds_of(orient)
 	var scale_factor := minf(minf(footprint.x/bounds.size.x,footprint.y/bounds.size.z),height/bounds.size.y)
 	var pivot := Node3D.new()
 	parent.add_child(pivot)
 	pivot.scale = Vector3.ONE * scale_factor
-	pivot.add_child(obj)
-	obj.position -= Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
+	pivot.add_child(orient)
+	orient.position -= Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
 	return pivot

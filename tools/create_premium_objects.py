@@ -155,4 +155,7 @@ def generate(root):
     if provenance.exists():
         doc=json.loads(provenance.read_text());doc['premium_visual_overrides']=overrides;provenance.write_text(json.dumps(doc,indent=2)+'\n')
     print('Generated premium original 3D meshes:',len(overrides));return overrides
-if __name__=='__main__':generate(ROOT)
+if __name__=='__main__':
+    generate(ROOT)
+    from import_curated_models import apply
+    apply(ROOT)

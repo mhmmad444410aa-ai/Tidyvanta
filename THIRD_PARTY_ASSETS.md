@@ -12,3 +12,6 @@ The verified food archive provides carton, carton-small and honey models as milk
 
 ## Premium visuals
 Reference art is generated project artwork, cropped into original texture assets. High-resolution stage surfaces are sourced from Poly Haven CC0, exact file checksums and provenance written to data/premium_materials.json at build time. Powered by Poly Haven (build-time only).
+
+## Curated external geometry (phase 1)
+The Base Mesh CC0 meshes, M3-org/base-meshes conversion at revision `2b944200d24c8a7caf698257a3047619d3ab9268`: https://github.com/M3-org/base-meshes . Original source: https://www.thebasemesh.com/ . Each original GLB is pinned to its exact Git blob SHA-1, and both original and derived SHA-256 are recorded in build provenance. PBR palette and orientation are project modifications. Twelve mappings are replaced; cheese, shirt, towel, hat, bag and six other existing scene mappings are retained. No QAL-restricted assets are added to this public repository. The existing icon-rendering job regenerates the actual preview PNGs from the effective manifest.
