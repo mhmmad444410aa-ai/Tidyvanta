@@ -35,6 +35,12 @@ var audio: AudioStreamPlayer
 var actions: Array = []
 var moves := 0
 var drag_anchor := Vector2i.ZERO
+var grab_offset := Vector2.ZERO
+var drop_pending := false
+var play_generation := 0
+const DRAG_LIFT_PX := 34.0
+const DRAG_THRESHOLD_PX := 12.0
+var marker_edges: Array[MeshInstance3D] = []
 var dragging_from_inventory := false
 var inventory_start := Vector2.ZERO
 var inventory_moved := false
@@ -284,6 +290,12 @@ func clear_ui() -> void:
 	ui.layout_direction = Control.LAYOUT_DIRECTION_LTR
 
 func clear_world() -> void:
+	play_generation += 1
+	drop_pending = false
+	dragging = false
+	dragging_from_inventory = false
+	inventory_moved = false
+	marker_edges.clear()
 	for child in world.get_children():
 		world.remove_child(child)
 		child.queue_free()
@@ -407,7 +419,7 @@ func button_motion(b: Button, down: bool) -> void:
 
 # A native Button owns each hit area; art and labels do not swallow input.
 # Its text remains available for accessibility and the automation tests.
-func premium_button(parent: Control, rect: Rect2, title: String, callback: Callable, kind: String = "green_button", visible_text: String = "", font_size: int = 25, show_text: bool = true) -> Button:
+func premium_button(parent: Control, rect: Rect2, title: String, callback: Callable, kind: String = "green_button", visible_text: String = "", font_size: int = 25, show_text: bool = true, animate: bool = true) -> Button:
 	var b := Button.new()
 	b.text = title
 	b.tooltip_text = title
@@ -427,8 +439,9 @@ func premium_button(parent: Control, rect: Rect2, title: String, callback: Calla
 		var color := CREAM if kind=="green_button" else INK
 		var caption := text_at(b,title if visible_text.is_empty() else visible_text,Rect2(10,0,rect.size.x-20,rect.size.y),font_size,color)
 		caption.name = "Caption"
-	b.button_down.connect(func(): button_motion(b,true))
-	b.button_up.connect(func(): button_motion(b,false))
+	if animate:
+		b.button_down.connect(func(): button_motion(b,true))
+		b.button_up.connect(func(): button_motion(b,false))
 	b.pressed.connect(callback)
 	return b
 
@@ -1024,7 +1037,7 @@ func model(parent: Node3D,item: Dictionary,sz: Vector2i, pos: Vector3,turn: bool
 	var base_size := Vector2(float(sz.y),float(sz.x)) if turn else Vector2(sz)
 	if turn:
 		body.rotation.y = PI/2.0
-	var fitted := assets.attach(str(item.kind),body,base_size*0.90,0.85)
+	var fitted := assets.attach(str(item.kind),body,base_size*0.96,0.85)
 	if fitted != null:
 		body.position.y = 0.015
 		return n
@@ -1082,7 +1095,7 @@ func refresh_inventory() -> void:
 		var item: Dictionary = board.level.items[i]
 		var x := float(i%4)*166.0
 		var y := float(int(i/4))*82.0
-		var b := premium_button(inventory,Rect2(x,y,158,78),"",func(): pass,"cream_tile","",17,false)
+		var b := premium_button(inventory,Rect2(x,y,162,78),"",func(): pass,"cream_tile","",17,false,false)
 		b.name = "Piece_%d" % id
 		var image := TextureRect.new()
 		image.name = "RealItemPreview"
@@ -1091,11 +1104,11 @@ func refresh_inventory() -> void:
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(image)
-		image.position = Vector2(7,1)
-		image.size = Vector2(93,76)
-		var caption := text_at(b,"",Rect2(99,12,55,50),17,INK)
+		image.position = Vector2(5,2)
+		image.size = Vector2(112,74)
+		var caption := text_at(b,"",Rect2(117,12,41,50),17,INK)
+		caption.text_direction = Control.TEXT_DIRECTION_LTR
 		caption.name = "Caption"
-		b.button_down.connect(func(): begin_inventory_drag(id))
 		inventory_buttons[i] = b
 	update_inventory()
 
@@ -1104,44 +1117,93 @@ func update_inventory() -> void:
 		var b: Button = inventory_buttons[id]
 		var turn: bool = rotated if selected==id else (board.placed[id].rot if board.placed.has(id) else false)
 		var sz: Vector2i = board.size_of(id,turn)
-		b.text = "%d×%d" % [sz.x,sz.y] + (" ✓" if board.placed.has(id) else "")
+		b.text = "%d×%d" % [sz.x,sz.y] + ("\n✓" if board.placed.has(id) else "")
 		var caption: Label = b.get_node("Caption")
 		caption.text = b.text
 		var art := "gold_tile" if selected==id else "cream_tile"
 		set_button_skin(b,art,18.0)
-	progress.text = t(13)+"  %d / %d   ·   %d" % [board.placed.size(),board.level.items.size(),moves]
+		var item_image: TextureRect = b.get_node("RealItemPreview")
+		item_image.modulate = Color(0.68,0.78,0.72) if board.placed.has(id) and selected!=id else Color.WHITE
+	progress.text = str(LEVEL_WORDS[locale][0])+"  "+"\u2066%d / %d   ·   %d\u2069" % [board.placed.size(),board.level.items.size(),moves]
 	if is_instance_valid(stage_bar):
 		stage_bar.value = board.placed.size()
 
-func begin_inventory_drag(id: int) -> void:
-	if mode != "play": return
+func begin_inventory_drag(id: int, pointer: Vector2) -> void:
+	if mode!="play" or drop_pending or dragging or dragging_from_inventory: return
 	select_piece(id)
 	dragging_from_inventory = true
-	inventory_start = get_viewport().get_mouse_position()
+	inventory_start = pointer
 	inventory_moved = false
 	drag_anchor = Vector2i.ZERO
+	var sz: Vector2i = board.size_of(id,rotated)
+	grab_offset = Vector2(sz)*0.5
+
+func drag_pointer(screen: Vector2) -> Vector2:
+	# Lift new items above the finger; preserve the exact grab point on the board.
+	return screen-Vector2(0,DRAG_LIFT_PX) if dragging_from_inventory else screen
+
+func drag_origin(screen: Vector2) -> Vector2:
+	var p := world_point(drag_pointer(screen))-board_origin()
+	return Vector2(p.x,p.z)-grab_offset
+
+func drag_cell(screen: Vector2) -> Vector2i:
+	var origin := drag_origin(screen)
+	return Vector2i(roundi(origin.x),roundi(origin.y))
+
+func cancel_drag() -> void:
+	dragging = false
+	dragging_from_inventory = false
+	inventory_moved = false
+	release_id = -1
+	remove_preview()
+
+func commit_drag(cell: Vector2i, id: int, turn: bool, generation: int) -> void:
+	if generation!=play_generation: return
+	drop_pending = false
+	if mode!="play" or selected!=id or rotated!=turn:
+		release_id = -1
+		return
+	place_at(cell)
 
 func _input(event: InputEvent) -> void:
-	if mode != "play" or not (dragging_from_inventory or dragging):
-		return
+	if mode!="play" or drop_pending: return
+	# Godot converts primary Android touch to mouse input. One path handles both
+	# mouse and touch without duplicate placements. The native GUI still sees events.
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+		if dragging or dragging_from_inventory: return
+		for id in inventory_buttons:
+			var button: Button = inventory_buttons[id]
+			if button.get_global_rect().has_point(event.position):
+				begin_inventory_drag(int(id),event.position)
+				return
+	if not (dragging or dragging_from_inventory): return
 	if event is InputEventMouseMotion:
-		if dragging_from_inventory and event.position.distance_to(inventory_start) > 18.0:
+		if dragging_from_inventory and event.position.distance_to(inventory_start)>DRAG_THRESHOLD_PX:
 			inventory_moved = true
 		if dragging or inventory_moved:
 			show_drag_preview(event.position)
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		var should_place := dragging or inventory_moved
-		var target := cell_at(event.position)-drag_anchor
+		var target := drag_cell(event.position)
+		var inside := play_area().has_point(event.position) and play_area().has_point(drag_pointer(event.position))
+		var id := selected
+		var turn := rotated
+		release_id = -1
+		if should_place and inside and board.accepts(id,target,turn) and is_instance_valid(preview):
+			release_id = id
+			release_position = preview.position
 		dragging = false
 		dragging_from_inventory = false
 		inventory_moved = false
-		if is_instance_valid(preview):
-			release_id = selected
-			release_position = preview.position
 		remove_preview()
-		# Defer until GUI has received the release, so no button sticks.
-		if should_place:
-			place_at.call_deferred(target)
+		if should_place and inside:
+			drop_pending = true
+			commit_drag.call_deferred(target,id,turn,play_generation)
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+		if mode=="play" and (dragging or dragging_from_inventory):
+			cancel_drag()
 
 func select_piece(id: int) -> void:
 	if selected != id:
@@ -1194,7 +1256,7 @@ func render_pieces() -> void:
 		var pos := board_origin()+Vector3(p.pos.x+sz.x*0.5,0.08,p.pos.y+sz.y*0.5)
 		var existing: Node3D = pieces.get(id)
 		var previous_turn: bool = piece_rotations.get(id,p.rot)
-		if is_instance_valid(existing) and previous_turn == p.rot and existing.position.distance_to(pos)<0.002:
+		if is_instance_valid(existing) and previous_turn == p.rot and existing.position.distance_to(pos)<0.002 and release_id!=id:
 			continue
 		if settle_tweens.has(id):
 			settle_tweens[id].kill()
@@ -1211,7 +1273,7 @@ func render_pieces() -> void:
 				existing.rotation.y = -PI/2.0 if p.rot else PI/2.0
 			pieces[id] = existing
 		if release_id==id:
-			existing.position = release_position+Vector3(0,0.13,0)
+			existing.position = release_position+Vector3(0,0.19,0)
 			release_id = -1
 		piece_rotations[id] = p.rot
 		var tw := existing.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -1231,29 +1293,42 @@ func cell_at(screen: Vector2) -> Vector2i:
 
 func show_drag_preview(screen: Vector2) -> void:
 	if selected<0: return
-	var cell := cell_at(screen)-drag_anchor
+	if not play_area().has_point(screen) or not play_area().has_point(drag_pointer(screen)):
+		remove_preview()
+		return
+	var origin := drag_origin(screen)
 	var sz: Vector2i = board.size_of(selected,rotated)
-	var pointer := world_point(screen)
-	var follow := pointer+Vector3(float(sz.x)*0.5-float(drag_anchor.x)-0.5,0.015,float(sz.y)*0.5-float(drag_anchor.y)-0.5)
-	show_preview(cell,follow)
+	var follow := board_origin()+Vector3(origin.x+sz.x*0.5,0.095,origin.y+sz.y*0.5)
+	show_preview(drag_cell(screen),follow)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if mode != "play": return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+	if mode!="play" or drop_pending or dragging_from_inventory or dragging: return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+		if not play_area().has_point(event.position): return
 		var cell := cell_at(event.position)
+		if not Rect2i(Vector2i.ZERO,Vector2i(int(board.level.w),int(board.level.h))).has_point(cell): return
+		var p := world_point(event.position)-board_origin()
 		drag_anchor = Vector2i.ZERO
-		if selected < 0:
+		# If there is no new item selected, the touched placed piece owns the drag.
+		if selected<0 or board.placed.has(selected):
 			for id in board.placed:
-				var p: Dictionary = board.placed[id]
-				if Rect2i(p.pos,board.size_of(id,p.rot)).has_point(cell):
+				var placed: Dictionary = board.placed[id]
+				if Rect2i(placed.pos,board.size_of(id,placed.rot)).has_point(cell):
 					select_piece(id)
-					drag_anchor = cell - Vector2i(p.pos)
-					break
-		dragging = selected >= 0
-		if dragging: show_preview(cell-drag_anchor)
+					drag_anchor = cell-Vector2i(placed.pos)
+					grab_offset = Vector2(p.x,p.z)-Vector2(placed.pos)
+					dragging = true
+					show_drag_preview(event.position)
+					return
+		if selected<0: return
+		# Tap-to-place keeps the existing top-left grid semantics.
+		grab_offset = Vector2(p.x,p.z)-Vector2(cell)
+		dragging = true
+		show_drag_preview(event.position)
 
 func remove_preview() -> void:
 	last_preview_id = -1
+	marker_edges.clear()
 	if is_instance_valid(preview):
 		world.remove_child(preview)
 		preview.queue_free()
@@ -1279,9 +1354,16 @@ func show_preview(cell: Vector2i, free_position: Vector3 = Vector3(INF,INF,INF))
 		remove_preview()
 		preview = Node3D.new()
 		world.add_child(preview)
-		preview.position = center
-		preview_marker = box(world,center,Vector3(sz.x-0.08,0.035,sz.y-0.08),color)
+		preview.position = center if not free_position.is_finite() else free_position
+		preview_marker = box(world,center,Vector3(sz.x-0.08,0.025,sz.y-0.08),color)
 		preview_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var width := float(sz.x)-0.08
+		var depth := float(sz.y)-0.08
+		for sign_value in [-1.0,1.0]:
+			marker_edges.append(box(preview_marker,Vector3(0,0.022,sign_value*depth*0.5),Vector3(width+0.055,0.035,0.055),color))
+			marker_edges.append(box(preview_marker,Vector3(sign_value*width*0.5,0.022,0),Vector3(0.055,0.035,depth),color))
+		for edge in marker_edges:
+			edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		preview_model = model(preview,board.level.items[selected],sz,Vector3(0,0.19,0),rotated)
 		if pieces.has(selected) and is_instance_valid(pieces[selected]):
 			hidden_piece = selected
@@ -1292,7 +1374,22 @@ func show_preview(cell: Vector2i, free_position: Vector3 = Vector3(INF,INF,INF))
 	preview_target = center if not free_position.is_finite() else free_position
 	preview_valid = valid
 	preview_marker.position = center
-	preview_marker.material_override = mat(color)
+	preview_marker.material_override = placement_material(valid,false)
+	for edge in marker_edges:
+		edge.material_override = placement_material(valid,true)
+
+func placement_material(valid: bool, border: bool) -> StandardMaterial3D:
+	var key := "drop_%s_%s" % [str(valid),str(border)]
+	if materials.has(key): return materials[key]
+	var material := StandardMaterial3D.new()
+	var tint := Color("44e9a0") if valid else Color("ff6d68")
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if not border:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tint.a = 0.36
+	material.albedo_color = tint
+	materials[key] = material
+	return material
 
 func place_at(cell: Vector2i) -> void:
 	if mode != "play" or selected < 0: return

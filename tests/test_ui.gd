@@ -46,6 +46,76 @@ func click_button(b: Button) -> void:
 	root.push_input(up,true)
 	await settle()
 
+func pointer_button(point: Vector2, pressed: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.position = point
+	e.global_position = point
+	e.pressed = pressed
+	root.push_input(e,true)
+
+func pointer_move(point: Vector2, held: bool = false) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = point
+	e.global_position = point
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+	root.push_input(e,true)
+
+func verify_inventory_drag() -> void:
+	var witness: Dictionary = game.board.level.solution[1]
+	var id := int(witness.id)
+	game.select_piece(id)
+	game.rotated = witness.rot
+	var b: Button = game.inventory_buttons[id]
+	var source := b.get_global_rect().get_center()
+	var sz: Vector2i = game.board.size_of(id,witness.rot)
+	var cell := Vector2i(int(witness.x),int(witness.y))
+	var point3: Vector3 = game.board_origin()+Vector3(cell.x+sz.x*0.5,0.08,cell.y+sz.y*0.5)
+	var target: Vector2 = game.cam.unproject_position(point3)+Vector2(0,game.DRAG_LIFT_PX)
+	pointer_move(source)
+	await process_frame
+	pointer_button(source,true)
+	check(game.dragging_from_inventory,"Inventory drag not captured")
+	pointer_move(target,true)
+	await process_frame
+	check(game.drag_cell(target)==cell,"Inventory drag centre alignment incorrect")
+	check(game.preview_valid and is_instance_valid(game.preview_marker),"Valid drop preview missing")
+	check(game.marker_edges.size()==4,"Drop outline missing")
+	pointer_button(target,false)
+	await settle()
+	check(game.board.placed.has(id),"Dragging from inventory did not place item")
+	if not game.board.placed.has(id): return
+	check(game.board.placed[id].pos==cell,"Drag landed at wrong cell")
+	var prior: Dictionary = game.board.placed[id].duplicate()
+	var moves: int = game.moves
+	var grab3: Vector3 = game.board_origin()+Vector3(cell.x+0.5,0.08,cell.y+0.5)
+	var grab: Vector2 = game.cam.unproject_position(grab3)
+	pointer_move(grab)
+	await process_frame
+	pointer_button(grab,true)
+	check(game.selected==id and game.dragging,"Placed item did not capture pointer")
+	check(game.drag_cell(grab)==cell,"Placed item jumped on pickup")
+	pointer_move(source,true)
+	await process_frame
+	pointer_button(source,false)
+	await settle()
+	check(game.board.placed[id]==prior and game.moves==moves,"Drop outside board changed placed item")
+	check(not is_instance_valid(game.preview) and game.pieces[id].visible,"Cancel left invisible item")
+	# A conflicting position must stay red and must not mutate the puzzle.
+	pointer_move(grab)
+	await process_frame
+	pointer_button(grab,true)
+	var other: Dictionary = game.board.level.solution[0]
+	var conflict3: Vector3 = game.board_origin()+Vector3(float(other.x)+0.5,0.08,float(other.y)+0.5)
+	var conflict: Vector2 = game.cam.unproject_position(conflict3)
+	pointer_move(conflict,true)
+	await process_frame
+	check(not game.preview_valid,"Occupied drop incorrectly marked valid")
+	pointer_button(conflict,false)
+	await settle()
+	check(game.board.placed[id]==prior and game.moves==moves,"Invalid drop mutated puzzle")
+	print("Drag checks: inventory centre, real pointer release, regrab and invalid-drop rollback")
+
 func verify_screen(name: String) -> void:
 	var buttons: Array[Button] = []
 	collect_buttons(game.get_node("GameUI"),buttons)
@@ -278,6 +348,8 @@ func run() -> void:
 		root.push_input(up,true)
 		await settle()
 		check(game.board.placed.has(int(first.id)),"Real board pointer placement failed")
+		await verify_inventory_drag()
+		verify_screen("play_drag_checked")
 		for witness in game.board.level.solution:
 			game.select_piece(int(witness.id))
 			game.rotated = witness.rot
