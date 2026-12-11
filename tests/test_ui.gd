@@ -150,11 +150,25 @@ func run() -> void:
 	press_event.global_position = press_event.position
 	press_event.button_index = MOUSE_BUTTON_LEFT
 	press_event.pressed = true
+	# Move the synthetic pointer before pressing; then sample actual rendered
+	# frames rather than racing the timer against the software renderer.
+	var hover_event := InputEventMouseMotion.new()
+	hover_event.position = press_event.position
+	hover_event.global_position = press_event.position
+	root.push_input(hover_event,true)
+	await process_frame
 	root.push_input(press_event,true)
-	await create_timer(0.10).timeout
 	var visual: Control = drawer.get_node("ButtonVisual")
+	check(drawer.button_pressed,"Native button did not receive press")
+	check(drawer.has_meta("home_tween"),"Press animation was not started")
+	var deadline := Time.get_ticks_msec()+500
+	while visual.scale.x>=0.98 and Time.get_ticks_msec()<deadline:
+		await process_frame
+		await RenderingServer.frame_post_draw
 	check(visual.scale.x<0.98,"Home button did not visibly compress")
+	check(drawer.button_pressed,"Native button released before pointer up")
 	check(drawer.get_global_rect()==fixed_rect,"Home hit target moved")
+	print("Home press: scale=",visual.scale," native_pressed=",drawer.button_pressed)
 	var release_event := press_event.duplicate() as InputEventMouseButton
 	release_event.pressed = false
 	root.push_input(release_event,true)
