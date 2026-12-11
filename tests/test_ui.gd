@@ -122,6 +122,20 @@ func verify_large_board() -> void:
 			check(game.cell_at(screen)==Vector2i(x,y),"Ray mapping incorrect after camera fit")
 	print("Level %02d: board width %.1f logical px, baseline %.1f, gain %.1f%%" % [game.level_index+1,inner.size.x,baseline_width,(inner.size.x/baseline_width-1.0)*100.0])
 
+func verify_room_levels(start: int) -> void:
+	var buttons: Array[Button] = []
+	collect_buttons(game.ui,buttons)
+	var cards: Array[int] = []
+	for b in buttons:
+		if b.has_meta("level_card"):
+			cards.append(int(b.get_meta("level_card")))
+			check(b.size.x>=320 and b.size.y>=320,"Level card too small")
+			var visual: Control = b.get_node("ButtonVisual")
+			for child in visual.get_children():
+				if child is TextureRect:
+					check(child.texture!=null,"Level item art missing")
+	check(cards==[start,start+1,start+2,start+3],"Wrong room level cards: "+str(cards))
+
 func run() -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -178,8 +192,12 @@ func run() -> void:
 	await settle()
 	for room_title in ["Fridge","Closet"]:
 		await click_button(find_button(room_title))
-		check(find_button("Level 05")!=null and find_button("Level 09")!=null,"Room action failed: "+room_title)
-		game.show_home()
+		var expected := 4 if room_title=="Fridge" else 8
+		verify_room_levels(expected)
+		verify_screen("levels_"+room_title.to_lower())
+		await click_button(find_button("Drawer"))
+		verify_room_levels(0)
+		await click_button(find_button("Home"))
 		await settle()
 	await click_button(find_button("Settings"))
 	check(find_button("Home")!=null,"Settings action failed")
@@ -198,6 +216,7 @@ func run() -> void:
 	await settle()
 	await click_button(find_button("Drawer"))
 	verify_screen("levels")
+	verify_room_levels(0)
 	check(find_button("Level 01")!=null,"Room navigation failed")
 	await click_button(find_button("Level 01"))
 	check(game.mode=="play","Start level button did not navigate")
@@ -269,6 +288,9 @@ func run() -> void:
 		game.show_home()
 		await settle()
 		verify_screen("home_"+locale)
+		await click_button(find_button(game.t(3)))
+		verify_room_levels(4)
+		verify_screen("levels_"+locale)
 		game.start_level(3)
 		await settle()
 		verify_large_board()

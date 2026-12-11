@@ -692,36 +692,91 @@ func choose_language(code: String) -> void:
 	save_progress()
 	show_home()
 
+# Room-specific level selector, using the same stable native hit targets as home.
+func level_thumbnail(parent: Control, kind: String, rect: Rect2) -> void:
+	var thumb := TextureRect.new()
+	thumb.texture = icon_texture(kind)
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(thumb)
+	thumb.position = rect.position
+	thumb.size = rect.size
+
+func level_card(rect: Rect2, idx: int, kind: String) -> void:
+	var data: Dictionary = levels[idx]
+	var done: bool = completed.has(idx+1)
+	var title := t(5)+" %02d" % (idx+1)
+	var b := home_button(rect,title,func(): start_level(idx),"level_"+kind)
+	b.set_meta("level_card",idx)
+	var visual: Control = b.get_node("ButtonVisual")
+	var w := rect.size.x
+	var h := rect.size.y
+	text_at(visual,title,Rect2(15,17,w-30,48),32,INK)
+	# Actual rendered item thumbnails; choose distinct items across the puzzle.
+	var item_count: int = data.items.size()
+	var picks: Array[int] = [0,mini(2,item_count-1),item_count-1]
+	for n in range(3):
+		var size_px := 87.0
+		level_thumbnail(visual,str(data.items[picks[n]].kind),Rect2(20+n*(w-40-size_px)/2.0,h*0.35-13,size_px,size_px))
+	text_at(visual,"%d × %d" % [int(data.w),int(data.h)],Rect2(18,h-111,w-36,36),26,INK)
+	text_at(visual,"%s  %d" % [t(13),item_count],Rect2(18,h-78,w-36,31),23,INK)
+	if done:
+		picture(visual,"star",Rect2(w-60,15,43,43))
+	else:
+		picture(visual,"play_button",Rect2(w*0.5-19,h-43,38,38))
+
 func show_levels(start: int) -> void:
 	mode = "home"
+	home_action_pending = false
+	dragging = false
+	dragging_from_inventory = false
 	clear_world()
 	world.hide()
 	clear_ui()
-	menu_background(false)
+	home_scene_background()
 	var h := extra_height()
-	picture(ui,"hero",Rect2(0,-h*0.5,720,300+h*0.1),true)
-	var head_panel := plate(ui,Rect2(95,233-h*0.40,530,80),"gold_button")
-	text_at(head_panel,extra(2),Rect2(12,0,506,80),36,INK)
-	for group in range(3):
-		var y := 339.0-h*0.28+group*(232.0+h*0.15)
-		var frame := plate(ui,Rect2(18,y,684,216),"gold_tile" if group==int(start/4) else "cream_tile")
-		var kind: String = ["drawer","fridge","closet"][group]
-		picture(frame,kind,Rect2(8,12,148,141),true)
-		text_at(frame,t(group+2),Rect2(7,155,150,51),21,INK)
-		for j in range(4):
-			var idx := group*4+j
-			var done: bool = completed.has(idx+1)
-			var title := t(5)+" %02d" % (idx+1)
-			var b := premium_button(frame,Rect2(166+j*126,40,119,136),title,func(): start_level(idx),"gold_tile" if done else "cream_tile","",23,false)
-			text_at(b,"%02d" % (idx+1),Rect2(0,8,119,68),38,INK)
-			if done:
-				picture(b,"star",Rect2(39,78,41,41))
-			else:
-				text_at(b,"▶",Rect2(3,76,113,46),23,INK)
-			entrance(b,0.025*float(idx))
-	toolbar_button(ui,Rect2(90,1096+h*0.40,160,134),t(10),show_home,"home")
-	toolbar_button(ui,Rect2(280,1096+h*0.40,160,134),t(20),daily,"daily")
-	toolbar_button(ui,Rect2(470,1096+h*0.40,160,134),extra(1),show_settings,"settings")
+	var top := -h*0.5
+	var group := clampi(int(start/4),0,2)
+	var kind: String = ["drawer","fridge","closet"][group]
+	var head := plate(ui,Rect2(24,top+20,672,185),"green_button")
+	picture(head,kind,Rect2(19,18,150,150))
+	text_at(head,t(group+2),Rect2(185,20,460,68),44,CREAM)
+	var count := 0
+	for j in range(4):
+		if completed.has(group*4+j+1):
+			count += 1
+	text_at(head,extra(0)+"  %d / 4" % count,Rect2(185,91,460,39),26,CREAM)
+	make_progress(head,Rect2(220,139,390,22),4,count)
+	for tab in range(3):
+		var tab_kind: String = ["drawer","fridge","closet"][tab]
+		var tab_start := tab*4
+		var tab_button := home_button(Rect2(24+tab*226,top+220,220,96),t(tab+2),func(): show_levels(tab_start),tab_kind)
+		tab_button.set_meta("room_tab",tab)
+		var visual: Control = tab_button.get_node("ButtonVisual")
+		text_at(visual,t(tab+2),Rect2(9,9,202,56),27,INK)
+		if tab==group:
+			var underline := ColorRect.new()
+			underline.color = Color("226237")
+			underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			visual.add_child(underline)
+			underline.position = Vector2(57,69)
+			underline.size = Vector2(106,7)
+	var card_height := 330.0+h*0.38
+	var card_top := top+338.0
+	for j in range(4):
+		var x := 24.0+float(j%2)*344.0
+		var y := card_top+float(int(j/2))*(card_height+16.0)
+		level_card(Rect2(x,y,328,card_height),group*4+j,kind)
+	var footer_y := top+1280.0+h-158.0
+	var home_b := home_button(Rect2(32,footer_y,316,132),t(10),show_home,"utility")
+	var home_v: Control = home_b.get_node("ButtonVisual")
+	text_at(home_v,"‹",Rect2(15,8,55,108),53,CREAM)
+	text_at(home_v,t(10),Rect2(65,8,235,108),29,CREAM)
+	var daily_b := home_button(Rect2(372,footer_y,316,132),t(20),daily,"daily")
+	var daily_v: Control = daily_b.get_node("ButtonVisual")
+	picture(daily_v,"daily",Rect2(8,22,72,82))
+	text_at(daily_v,t(20),Rect2(82,9,220,108),23,CREAM)
 	reveal_screen()
 
 func start_level(idx: int) -> void:
