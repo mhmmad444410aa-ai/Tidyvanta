@@ -284,6 +284,32 @@ func verify_room_levels(start: int) -> void:
 	var count_label: Label = game.ui.find_child("RoomProgressNumber",true,false)
 	check(count_label!=null and count_label.text_direction==Control.TEXT_DIRECTION_LTR,"Progress numbers not LTR")
 
+func verify_assist_settings() -> void:
+	var initial_lift: bool = game.drag_assist
+	var initial_guide: bool = game.placement_guide
+	await click_button(find_button("Drag lift"))
+	await click_button(find_button("Drop guide"))
+	check(game.drag_assist!=initial_lift and game.placement_guide!=initial_guide,"Assist settings buttons failed")
+	game.load_progress()
+	check(game.drag_assist!=initial_lift and game.placement_guide!=initial_guide,"Assist settings not persisted")
+	await click_button(find_button("Home"))
+	game.start_level(0)
+	await settle()
+	var assist_solution: Dictionary = game.board.level.solution[0]
+	game.select_piece(int(assist_solution.id))
+	game.rotated = assist_solution.rot
+	var valid_cell := Vector2i(int(assist_solution.x),int(assist_solution.y))
+	game.show_preview(valid_cell)
+	check(game.preview_valid and is_instance_valid(game.preview) and not game.preview_marker.visible,"Guide off must preserve valid 3D preview")
+	game.dragging_from_inventory = true
+	check(game.drag_pointer(Vector2(200,200))==Vector2(200,200),"Drag lift off did not preserve pointer position")
+	game.cancel_drag()
+	game.show_settings()
+	await settle()
+	await click_button(find_button("Drag lift"))
+	await click_button(find_button("Drop guide"))
+	check(game.drag_assist==initial_lift and game.placement_guide==initial_guide,"Assist settings restore failed")
+
 func run() -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -366,31 +392,7 @@ func run() -> void:
 	await click_button(find_button("Shadows"))
 	for i in range(3): await click_button(find_button("Volume"))
 	check(game.volume_percent==before_volume,"Volume did not restore")
-	var initial_lift: bool = game.drag_assist
-	var initial_guide: bool = game.placement_guide
-	await click_button(find_button("Drag lift"))
-	await click_button(find_button("Drop guide"))
-	check(game.drag_assist!=initial_lift and game.placement_guide!=initial_guide,"Assist settings buttons failed")
-	game.load_progress()
-	check(game.drag_assist!=initial_lift and game.placement_guide!=initial_guide,"Assist settings not persisted")
-	await click_button(find_button("Home"))
-	game.start_level(0)
-	await settle()
-	game.select_piece(0)
-	var witness: Dictionary = game.board.level.solution[0]
-	game.select_piece(int(witness.id))
-	game.rotated = witness.rot
-	var valid_cell := Vector2i(int(witness.x),int(witness.y))
-	game.show_preview(valid_cell)
-	check(game.preview_valid and is_instance_valid(game.preview) and not game.preview_marker.visible,"Guide off must preserve valid 3D preview")
-	game.dragging_from_inventory = true
-	check(game.drag_pointer(Vector2(200,200))==Vector2(200,200),"Drag lift off did not preserve pointer position")
-	game.cancel_drag()
-	game.show_settings()
-	await settle()
-	await click_button(find_button("Drag lift"))
-	await click_button(find_button("Drop guide"))
-	check(game.drag_assist==initial_lift and game.placement_guide==initial_guide,"Assist settings restore failed")
+	await verify_assist_settings()
 	await click_button(find_button("Home"))
 	await click_button(find_button("Language"))
 	check(find_button("English")!=null,"Language action failed")
