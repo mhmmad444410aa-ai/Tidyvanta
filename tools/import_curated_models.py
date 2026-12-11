@@ -17,10 +17,10 @@ BASE = "https://raw.githubusercontent.com/M3-org/base-meshes/" + REV
 LICENSE = "https://github.com/M3-org/base-meshes/blob/" + REV + "/LICENSE"
 # kind: upstream name, exact git blob SHA1, sRGB color, metallic, roughness
 MODELS = {
-    "spoon": ("spoon", "a36da3808a797a56706d46c588ae9005cb23f89c", "bfcdd1", .52, .31),
-    "fork": ("fork", "cb52e58f27614674e029eb0af1303325e0ac5e90", "c8d3d6", .52, .31),
-    "knife": ("butter_knife", "d2dd31fecf42b262df52b91afe3f66fcec3a55f5", "d1d9dc", .50, .31),
-    "whisk": ("balloon_whisk", "c5ae7b90d8144b27eacd91313e3635ab6d01ec45", "aabec4", .43, .34),
+    "spoon": ("spoon", "a36da3808a797a56706d46c588ae9005cb23f89c", "bfcdd1", .24, .57),
+    "fork": ("fork", "cb52e58f27614674e029eb0af1303325e0ac5e90", "c8d3d6", .24, .57),
+    "knife": ("butter_knife", "d2dd31fecf42b262df52b91afe3f66fcec3a55f5", "d1d9dc", .24, .59),
+    "whisk": ("balloon_whisk", "c5ae7b90d8144b27eacd91313e3635ab6d01ec45", "aabec4", .20, .56),
     "bowl": ("bowl_01", "a86c3defbe2d2ea07e1323f11c5c36829f389b51", "86b5a0", .0, .39),
     "cup": ("coffee_cup", "9c91e6b29ad8244029da09778717598be58f17fe", "e3c18b", .0, .40),
     "juice": ("drink_carton_01", "c0bc14fd659d029b9c9b32abf2ae6d83e6517fae", "edb56b", .0, .60),
@@ -67,6 +67,9 @@ def rewrite(blob, kind, color, metallic, roughness):
         root=len(doc["nodes"])
         doc["nodes"].append({"name":"Lay flat","rotation":[math.sqrt(.5),0,0,math.sqrt(.5)],"children":scene["nodes"]})
         scene["nodes"]=[root]
+    if kind in {"juice","milk","jar"}:
+        from packaging_art import decorate
+        doc,rest=decorate(doc,rest,kind)
     doc["asset"]["generator"]="Tidyvanta curated CC0 geometry; original source recorded"
     raw=json.dumps(doc,separators=(",",":")).encode()
     raw+=b" "*((-len(raw))%4)
@@ -93,13 +96,15 @@ def one(root, item):
         "license_url":LICENSE,"source":source,"upstream_revision":REV,
         "source_git_blob_sha1":expected,"source_sha256":hashlib.sha256(blob).hexdigest(),
         "sha256":hashlib.sha256(changed).hexdigest(),"bytes":len(changed),
-        "changes":"PBR finish; flat orientation for cutlery"}
+        "changes":"PBR finish; flat orientation for cutlery; original packaging texture where applicable"}
 
 def apply(root):
     root=Path(root)
     (root/"assets"/"external_curated").mkdir(parents=True,exist_ok=True)
     with ThreadPoolExecutor(max_workers=4) as pool:
         overrides=dict(pool.map(lambda item:one(root,item),MODELS.items()))
+    from import_remaining_models import install
+    overrides.update(install(root))
     manifest=root/"data"/"model_manifest.json"
     provenance=root/"data"/"model_provenance.json"
     current=json.loads(manifest.read_text())
@@ -109,5 +114,5 @@ def apply(root):
     report["curated_external_overrides"]=overrides
     report["effective_models"]={k:{"path":v,"source":"curated CC0 external" if k in overrides else "retained existing mapping"} for k,v in current.items()}
     provenance.write_text(json.dumps(report,indent=2)+"\n")
-    print("Curated external models installed:",len(overrides),"/",len(MODELS),flush=True)
+    print("Curated external models installed:",len(overrides),"/17",flush=True)
     return overrides

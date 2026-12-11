@@ -108,18 +108,22 @@ func _ready() -> void:
 	environment.background_color = Color("294b38")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("fff3db")
-	environment.ambient_light_energy = 0.32
+	environment.ambient_light_energy = 0.38
 	env.environment = environment
 	add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55,-30,0)
-	sun.light_energy = 0.65
+	sun.light_energy = 0.55
+	sun.light_color = Color("fff2dd")
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 20.0
+	sun.shadow_bias = 0.045
+	sun.shadow_normal_bias = 0.8
 	add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-30,135,0)
 	fill.light_color = Color("d7eafc")
-	fill.light_energy = 0.20
+	fill.light_energy = 0.24
 	add_child(fill)
 	cam = Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -201,7 +205,7 @@ func fit_play_area() -> void:
 	var target := play_area().grow(-4.0)
 	# Turn the rectangular board lengthwise to use portrait screen space.
 	# Ray projection still maps to the original logical grid.
-	cam.position = Vector3(6.0,14,0)
+	cam.position = Vector3(4.8,16,0)
 	cam.look_at(Vector3.ZERO)
 	cam.size = 8.3
 	var bounds := projected_board_bounds(0.36,0.95,-0.60)
@@ -915,7 +919,7 @@ func start_level(idx: int) -> void:
 	stage_number.text_direction = Control.TEXT_DIRECTION_LTR
 	progress = text_at(play_header,"",Rect2(184,55,285,38),23,CREAM)
 	stage_bar = make_progress(play_header,Rect2(472,39,197,27),board.level.items.size(),0)
-	var tray_height := 220.0 if board.level.items.size()<=4 else 302.0
+	var tray_height := 212.0 if board.level.items.size()<=4 else 294.0
 	play_tray = plate(ui,Rect2(16,1272.0+extra_height()*0.5-tray_height,688,tray_height))
 	play_tray.name = "PlayTray"
 	play_tray.add_theme_stylebox_override("panel",play_skin("panel"))
@@ -924,12 +928,12 @@ func start_level(idx: int) -> void:
 	inventory.name = "ItemTray"
 	inventory.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	play_tray.add_child(inventory)
-	inventory.position = Vector2(14,34)
+	inventory.position = Vector2(14,30)
 	inventory.size = Vector2(660,92 if board.level.items.size()<=4 else 172)
-	var bottom_y := tray_height-78.0
-	play_control(play_tray,Rect2(12,bottom_y,213,72),t(7),rotate_selected,"rotate")
-	play_control(play_tray,Rect2(237,bottom_y,213,72),t(8),return_selected,"return")
-	play_control(play_tray,Rect2(462,bottom_y,213,72),t(17),show_hint,"hint")
+	var bottom_y := tray_height-74.0
+	play_control(play_tray,Rect2(12,bottom_y,213,68),t(7),rotate_selected,"rotate")
+	play_control(play_tray,Rect2(237,bottom_y,213,68),t(8),return_selected,"return")
+	play_control(play_tray,Rect2(462,bottom_y,213,68),t(17),show_hint,"hint")
 	refresh_inventory()
 	fit_play_area.call_deferred()
 	finish_play_layout.call_deferred()
@@ -1226,8 +1230,8 @@ func refresh_inventory() -> void:
 		var id := i
 		var item: Dictionary = board.level.items[i]
 		var x := float(i%4)*166.0
-		var y := float(int(i/4))*82.0
-		var b := premium_button(inventory,Rect2(x,y,162,78),"",func(): pass,"cream_tile","",17,false,false)
+		var y := float(int(i/4))*78.0
+		var b := premium_button(inventory,Rect2(x,y,162,74),"",func(): pass,"cream_tile","",17,false,false)
 		b.name = "Piece_%d" % id
 		var image := TextureRect.new()
 		image.name = "RealItemPreview"
@@ -1237,7 +1241,7 @@ func refresh_inventory() -> void:
 		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(image)
 		image.position = Vector2(3,2)
-		image.size = Vector2(119,74)
+		image.size = Vector2(119,70)
 		var caption := text_at(b,"",Rect2(121,12,39,50),18,INK)
 		caption.text_direction = Control.TEXT_DIRECTION_LTR
 		caption.name = "Caption"

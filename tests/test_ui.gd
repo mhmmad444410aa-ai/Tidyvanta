@@ -172,7 +172,7 @@ func verify_screen(name: String) -> void:
 
 func verify_large_board() -> void:
 	var area: Rect2 = game.play_area()
-	var frame: Rect2 = game.projected_board_bounds(0.34,0.95)
+	var frame: Rect2 = game.projected_board_bounds(0.36,0.95,-0.60)
 	check(area.grow(2.0).encloses(frame),"Board frame clips HUD at level "+str(game.level_index+1))
 	var top: Rect2 = game.play_header.get_global_rect()
 	var bottom: Rect2 = game.play_tray.get_global_rect()

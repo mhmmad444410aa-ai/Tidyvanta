@@ -10,7 +10,7 @@ func _initialize() -> void:
 	var count := 0
 	var failed := false
 	var curated := 0
-	var expected := ["spoon","fork","knife","whisk","bowl","cup","juice","milk","jar","fruit","box","shoe"]
+	var expected := ["spoon","fork","knife","whisk","bowl","cup","juice","milk","jar","fruit","box","shoe","shirt","towel","bag","hat","cheese"]
 	for kind in expected:
 		if not str(library.paths.get(kind,"")).contains("/external_curated/"):
 			push_error("Missing curated external mapping: "+kind)

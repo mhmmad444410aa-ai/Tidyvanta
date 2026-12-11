@@ -32,17 +32,17 @@ func run() -> void:
 		var key := DirectionalLight3D.new()
 		view.add_child(key)
 		key.rotation_degrees = Vector3(-45,-25,0)
-		key.light_energy = 0.70
+		key.light_energy = 0.58
 		var fill := DirectionalLight3D.new()
 		view.add_child(fill)
 		fill.rotation_degrees = Vector3(-50,145,0)
-		fill.light_energy = 0.25
+		fill.light_energy = 0.28
 		var env := WorldEnvironment.new()
 		var e := Environment.new()
 		e.background_mode = Environment.BG_COLOR
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		e.ambient_light_color = Color("fff0db")
-		e.ambient_light_energy = 0.35
+		e.ambient_light_energy = 0.39
 		env.environment = e
 		view.add_child(env)
 		await process_frame
