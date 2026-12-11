@@ -354,6 +354,18 @@ func run() -> void:
 		await settle()
 	await click_button(find_button("Settings"))
 	check(find_button("Home")!=null,"Settings action failed")
+	verify_screen("settings")
+	var before_volume: int = game.volume_percent
+	await click_button(find_button("Volume"))
+	check(game.volume_percent!=before_volume,"Volume setting did not work")
+	var before_shadows: bool = game.shadows_enabled
+	await click_button(find_button("Shadows"))
+	check(game.shadows_enabled!=before_shadows and game.game_sun.shadow_enabled==game.shadows_enabled,"Shadow toggle failed")
+	game.load_progress()
+	check(game.shadows_enabled!=before_shadows,"Settings were not saved")
+	await click_button(find_button("Shadows"))
+	for i in range(3): await click_button(find_button("Volume"))
+	check(game.volume_percent==before_volume,"Volume did not restore")
 	await click_button(find_button("Home"))
 	await click_button(find_button("Language"))
 	check(find_button("English")!=null,"Language action failed")
@@ -442,8 +454,9 @@ func run() -> void:
 			verify_screen("large_level_%02d" % (level_id+1))
 		if level_id in [4,8]:
 			verify_screen("room_%d" % level_id)
+		var remaining_hints: int = game.hints_left
 		game.show_hint()
-		check(game.selected>=0,"Room hint failed")
+		check(game.selected>=0 and game.hints_left==remaining_hints-1,"Room hint failed")
 		for witness in game.board.level.solution:
 			game.select_piece(int(witness.id))
 			game.rotated = witness.rot
@@ -457,6 +470,14 @@ func run() -> void:
 		if level_id in [4,8]:
 			verify_screen("room_%d_complete" % level_id)
 	check(game.completed.size()==12,"Full campaign progression failed")
+	check(game.best_stars.size()==12,"Star ratings not recorded")
+	game.expert_mode = true
+	game.start_level(0)
+	await settle()
+	game.show_hint()
+	check(game.hints_left==0 and game.selected==-1,"Expert mode allowed a hint")
+	game.expert_mode = false
+	game.save_progress()
 	game.completed.clear()
 	game.load_progress()
 	check(game.completed.size()==12,"Campaign completion not persisted")

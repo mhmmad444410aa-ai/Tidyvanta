@@ -45,17 +45,29 @@ func solve() -> bool:
 			remaining.append(i)
 	return _search(remaining)
 
+# Minimum remaining values: choose the piece with the fewest legal positions.
+# This avoids expensive blind searches in densely packed puzzles.
 func _search(remaining: Array[int]) -> bool:
 	if remaining.is_empty():
 		return true
-	var id: int = remaining.pop_front()
-	for rot in [false, true]:
-		if rot and size_of(id,false) == size_of(id,true):
-			continue
-		for y in range(int(level.h)):
-			for x in range(int(level.w)):
-				if put(id, Vector2i(x,y), rot):
-					if _search(remaining.duplicate()):
-						return true
-					placed.erase(id)
+	var best_id := -1
+	var best: Array[Dictionary] = []
+	for id in remaining:
+		var options: Array[Dictionary] = []
+		for rot in [false,true]:
+			if rot and size_of(id,false)==size_of(id,true): continue
+			for y in range(int(level.h)):
+				for x in range(int(level.w)):
+					var p := Vector2i(x,y)
+					if accepts(id,p,rot): options.append({"pos":p,"rot":rot})
+		if options.is_empty(): return false
+		if best_id<0 or options.size()<best.size():
+			best_id = id
+			best = options
+	var rest := remaining.duplicate()
+	rest.erase(best_id)
+	for option in best:
+		placed[best_id] = option
+		if _search(rest): return true
+		placed.erase(best_id)
 	return false

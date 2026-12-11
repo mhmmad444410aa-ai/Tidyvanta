@@ -30,6 +30,20 @@ var mode := "home"
 var home_action_pending := false
 var locale := "en"
 var sound_enabled := true
+var volume_percent := 75
+var vibration_enabled := true
+var shadows_enabled := true
+var reduced_motion := false
+var timer_enabled := true
+var expert_mode := false
+var best_stars: Dictionary = {}
+var game_sun: DirectionalLight3D
+var hints_left := 3
+var hints_used := 0
+var elapsed_seconds := 0.0
+var play_timer: Label
+const SETTINGS_WORDS = {"en":["Volume","Vibration","Shadows","Reduced motion","Timer","Expert mode","On","Off","Hints left","No hints left","Best stars","Time"],"ar":["مستوى الصوت","الاهتزاز","الظلال","تقليل الحركة","المؤقت","وضع الخبير","تشغيل","إيقاف","التلميحات","نفدت التلميحات","أفضل النجوم","الوقت"],"pt_BR":["Volume","Vibração","Sombras","Menos movimento","Cronômetro","Modo especialista","Sim","Não","Dicas restantes","Sem dicas","Melhores estrelas","Tempo"],"ru":["Громкость","Вибрация","Тени","Меньше движения","Таймер","Эксперт","Вкл.","Выкл.","Подсказки","Нет подсказок","Лучшие звёзды","Время"],"tr":["Ses düzeyi","Titreşim","Gölgeler","Az hareket","Zamanlayıcı","Uzman modu","Açık","Kapalı","İpuçları","İpucu kalmadı","En iyi yıldızlar","Süre"]}
+
 var completed: Array = []
 var audio: AudioStreamPlayer
 var actions: Array = []
@@ -116,7 +130,8 @@ func _ready() -> void:
 	sun.rotation_degrees = Vector3(-55,-30,0)
 	sun.light_energy = 0.55
 	sun.light_color = Color("fff2dd")
-	sun.shadow_enabled = true
+	sun.shadow_enabled = shadows_enabled
+	game_sun = sun
 	sun.directional_shadow_max_distance = 20.0
 	sun.shadow_bias = 0.045
 	sun.shadow_normal_bias = 0.8
@@ -163,7 +178,7 @@ func _ready() -> void:
 	motion_overlay.hide()
 	audio = AudioStreamPlayer.new()
 	audio.stream = create_click()
-	audio.volume_db = -12
+	audio.volume_db = linear_to_db(float(volume_percent)/100.0)-9.0
 	add_child(audio)
 	show_home()
 
@@ -221,6 +236,10 @@ func fit_play_area() -> void:
 func reveal_screen(circle: bool = false) -> void:
 	if not is_instance_valid(motion_overlay):
 		return
+	if reduced_motion:
+		if motion_transition != null and motion_transition.is_valid(): motion_transition.kill()
+		motion_overlay.hide()
+		return
 	if motion_transition != null and motion_transition.is_valid():
 		motion_transition.kill()
 	motion_material.set_shader_parameter("animation",8 if circle else 0)
@@ -241,6 +260,11 @@ func animate_button(b: Button) -> void:
 	motion_tweens.add_pulse(tw,b,{"amount":1.035,"duration":0.18})
 
 func _process(delta: float) -> void:
+	if mode=="play":
+		elapsed_seconds += delta
+		if is_instance_valid(play_timer) and timer_enabled:
+			var seconds := int(elapsed_seconds)
+			play_timer.text = "%02d:%02d" % [int(seconds/60),seconds%60]
 	if mode == "play" and is_instance_valid(preview):
 		var weight := 1.0-exp(-32.0*delta)
 		preview.position = preview.position.lerp(preview_target,weight)
@@ -277,12 +301,20 @@ func load_progress() -> void:
 					var number := int(entry)
 					if float(number)==float(entry) and number>=1 and number<=levels.size() and not completed.has(number):
 						completed.append(number)
-		sound_enabled = data.get("sound",true)
+			sound_enabled = bool(data.get("sound",true))
+		volume_percent = clampi(int(data.get("volume",75)),25,100)
+		vibration_enabled = bool(data.get("vibration",true))
+		shadows_enabled = bool(data.get("shadows",true))
+		reduced_motion = bool(data.get("reduced_motion",false))
+		timer_enabled = bool(data.get("timer",true))
+		expert_mode = bool(data.get("expert",false))
+		var stars: Variant = data.get("best_stars",{})
+		if stars is Dictionary: best_stars = stars
 
 func save_progress() -> void:
 	var f := FileAccess.open(SAVE,FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"locale":locale,"completed":completed,"sound":sound_enabled}))
+		f.store_string(JSON.stringify({"locale":locale,"completed":completed,"sound":sound_enabled,"volume":volume_percent,"vibration":vibration_enabled,"shadows":shadows_enabled,"reduced_motion":reduced_motion,"timer":timer_enabled,"expert":expert_mode,"best_stars":best_stars}))
 
 func clear_ui() -> void:
 	inventory_buttons.clear()
@@ -678,19 +710,62 @@ func show_home() -> void:
 	home_utility(Rect2(476,utility_y,204,156),t(16)+(" ✓" if sound_enabled else " ×"),toggle_sound,"sound")
 	reveal_screen()
 
+func sw(i: int) -> String:
+	return str(SETTINGS_WORDS[locale][i])
+
+func setting_button(parent: Control, rect: Rect2, name_text: String, value: String, callback: Callable) -> void:
+	var b := premium_button(parent,rect,name_text,callback,"green_button","",25,false,false)
+	b.set_meta("settings_option",true)
+	var title := text_at(b,name_text,Rect2(10,6,rect.size.x-20,48),26,CREAM)
+	var font := title.get_theme_font("font")
+	var font_size := 26
+	while font_size>18 and font.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>title.size.x-6:
+		font_size -= 1
+	title.add_theme_font_size_override("font_size",font_size)
+	text_at(b,value,Rect2(10,55,rect.size.x-20,45),25,GOLD)
+
+func setting_value(enabled: bool) -> String:
+	return sw(6) if enabled else sw(7)
+
+func change_setting(key: String) -> void:
+	match key:
+		"sound": sound_enabled = not sound_enabled
+		"volume":
+			volume_percent = 25 if volume_percent>=100 else volume_percent+25
+			audio.volume_db = linear_to_db(float(volume_percent)/100.0)-9.0
+			if sound_enabled: audio.play()
+		"vibration":
+			vibration_enabled = not vibration_enabled
+			if vibration_enabled and OS.has_feature("mobile"): Input.vibrate_handheld(35)
+		"shadows":
+			shadows_enabled = not shadows_enabled
+			if is_instance_valid(game_sun): game_sun.shadow_enabled = shadows_enabled
+		"motion": reduced_motion = not reduced_motion
+		"timer": timer_enabled = not timer_enabled
+		"expert": expert_mode = not expert_mode
+	save_progress()
+	show_settings()
+
 func show_settings() -> void:
 	mode = "home"
 	clear_world()
 	world.hide()
 	clear_ui()
-	menu_background()
-	var p := plate(ui,Rect2(45,414,630,555))
-	text_at(p,extra(1),Rect2(20,20,590,70),39,INK)
-	toolbar_button(p,Rect2(72,110,220,160),t(15),show_language,"language")
-	toolbar_button(p,Rect2(338,110,220,160),extra(4) if sound_enabled else extra(5),toggle_sound,"sound")
-	text_at(p,extra(3),Rect2(24,300,582,52),20,INK)
-	text_at(p,"Tidyvanta 0.5.0",Rect2(25,357,580,45),22,INK)
-	premium_button(p,Rect2(65,425,500,90),t(10),show_home)
+	home_scene_background()
+	var p := plate(ui,Rect2(24,90-extra_height()*0.5,672,1060))
+	text_at(p,extra(1),Rect2(20,20,632,78),42,INK)
+	var names := [t(15),t(16),sw(0),sw(1),sw(2),sw(3),sw(4),sw(5)]
+	var values := [{"en":"English","ar":"العربية","pt_BR":"Português","ru":"Русский","tr":"Türkçe"}[locale],setting_value(sound_enabled),str(volume_percent)+"%",setting_value(vibration_enabled),setting_value(shadows_enabled),setting_value(reduced_motion),setting_value(timer_enabled),setting_value(expert_mode)]
+	var keys := ["language","sound","volume","vibration","shadows","motion","timer","expert"]
+	for i in range(keys.size()):
+		var key: String = keys[i]
+		var action: Callable = show_language if key=="language" else func(): change_setting(key)
+		setting_button(p,Rect2(22+(i%2)*320,124+int(i/2)*158,308,142),str(names[i]),str(values[i]),action)
+	var total := 0
+	for value in best_stars.values(): total += clampi(int(value),0,3)
+	text_at(p,extra(0)+"  %d / %d" % [completed.size(),levels.size()],Rect2(20,776,632,50),27,INK)
+	text_at(p,sw(10)+"  %d / %d" % [total,levels.size()*3],Rect2(20,830,632,50),26,INK)
+	premium_button(p,Rect2(65,925,542,96),t(10),show_home)
 	reveal_screen()
 
 # A contiguous campaign frontier prevents skipping a missing stage.
@@ -914,6 +989,9 @@ func start_level(idx: int) -> void:
 	rotated = false
 	dragging = false
 	moves = 0
+	elapsed_seconds = 0.0
+	hints_used = 0
+	hints_left = 0 if expert_mode else (3 if idx%4==0 else (2 if idx%4==1 else 1))
 	actions.clear()
 	clear_world()
 	world.show()
@@ -933,6 +1011,9 @@ func start_level(idx: int) -> void:
 	stage_number.text_direction = Control.TEXT_DIRECTION_LTR
 	progress = text_at(play_header,"",Rect2(184,55,285,38),23,CREAM)
 	stage_bar = make_progress(play_header,Rect2(472,39,197,27),board.level.items.size(),0)
+	play_timer = text_at(play_header,"00:00",Rect2(472,70,197,27),21,CREAM)
+	play_timer.text_direction = Control.TEXT_DIRECTION_LTR
+	play_timer.visible = timer_enabled
 	if metrics.x>=130.0:
 		var room_name := {"drawer":t(2),"fridge":t(3),"closet":t(4)}
 		var room_caption := text_at(play_header,str(room_name[board.level.theme]),Rect2(184,96,472,metrics.x-101),21,CREAM)
@@ -952,6 +1033,7 @@ func start_level(idx: int) -> void:
 	play_control(play_tray,Rect2(12,bottom_y,213,68),t(7),rotate_selected,"rotate")
 	play_control(play_tray,Rect2(237,bottom_y,213,68),t(8),return_selected,"return")
 	play_control(play_tray,Rect2(462,bottom_y,213,68),t(17),show_hint,"hint")
+	status.text = t(6)+"  ·  "+sw(8)+": "+str(hints_left)
 	refresh_inventory()
 	fit_play_area.call_deferred()
 	finish_play_layout.call_deferred()
@@ -1001,7 +1083,9 @@ func material_skin(key: String, color: Color, stage: bool = false, metallic: flo
 		mat3.metallic_specular = 0.0
 		if key == "cell_enamel":
 			mat3.albedo_color = color.darkened(0.17)
-		mat3.albedo_texture = load("res://assets/ui/play_cell.svg") as Texture2D
+		var cell_art := {"cell_wood":"wood","cell_enamel":"enamel","cell_fabric":"fabric"}
+		mat3.albedo_texture = load("res://assets/ui/play_cell_"+str(cell_art.get(key,"wood"))+".svg") as Texture2D
+		mat3.roughness = 0.95
 	if mat3.albedo_texture == null and key == "wood":
 		mat3.albedo_texture = premium_texture("wood_grain")
 	mat3.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -1100,8 +1184,8 @@ func build_world() -> void:
 	var room: String = board.level.theme
 	var frame_color: Color = {"drawer":Color("c8aa82"),"fridge":Color("91b7bd"),"closet":Color("b58c70")}[room]
 	var wood := material_skin("enamel" if room=="fridge" else "wood",frame_color,room=="drawer")
-	wood.roughness = 0.74
-	wood.metallic_specular = 0.28
+	wood.roughness = 0.82
+	wood.metallic_specular = 0.20
 	var rim := material_skin("rim",{"drawer":Color("89643f"),"fridge":Color("57838b"),"closet":Color("785642")}[room])
 	rim.roughness = 0.74
 	rim.metallic_specular = 0.22
@@ -1261,7 +1345,7 @@ func refresh_inventory() -> void:
 		b.add_child(image)
 		image.position = Vector2(3,2)
 		image.size = Vector2(119,item_card_height-4.0)
-		var caption := text_at(b,"",Rect2(121,(item_card_height-50.0)*0.5,39,50),18,INK)
+		var caption := text_at(b,"",Rect2(121,(item_card_height-58.0)*0.5,39,58),17,INK)
 		caption.text_direction = Control.TEXT_DIRECTION_LTR
 		caption.name = "Caption"
 		inventory_buttons[i] = b
@@ -1272,7 +1356,8 @@ func update_inventory() -> void:
 		var b: Button = inventory_buttons[id]
 		var turn: bool = rotated if selected==id else (board.placed[id].rot if board.placed.has(id) else false)
 		var sz: Vector2i = board.size_of(id,turn)
-		b.text = "%d×%d" % [sz.x,sz.y] + ("\n✓" if board.placed.has(id) else "")
+		var zone: String = board.level.items[id].zone
+		b.text = "%d×%d" % [sz.x,sz.y] + ("\n"+zone if zone!="." else "") + (" ✓" if board.placed.has(id) else "")
 		var caption: Label = b.get_node("Caption")
 		caption.text = b.text
 		var art := "gold_tile" if selected==id else "cream_tile"
@@ -1558,6 +1643,7 @@ func place_at(cell: Vector2i) -> void:
 	moves += 1
 	actions.append({"id":selected,"x":cell.x,"y":cell.y,"rot":rotated})
 	if sound_enabled: audio.play()
+	if vibration_enabled and OS.has_feature("mobile"): Input.vibrate_handheld(22)
 	selected = -1
 	rotated = false
 	if is_instance_valid(hint_node):
@@ -1570,6 +1656,9 @@ func place_at(cell: Vector2i) -> void:
 	if board.complete(): win()
 
 func show_hint() -> void:
+	if mode!="play" or hints_left<=0:
+		if is_instance_valid(status): status.text = sw(9)
+		return
 	var solver := Board.new(board.level)
 	solver.placed = board.placed.duplicate(true)
 	if not solver.solve():
@@ -1586,13 +1675,18 @@ func show_hint() -> void:
 				world.remove_child(hint_node)
 				hint_node.queue_free()
 			hint_node = box(world,board_origin()+Vector3(p.pos.x+sz.x*0.5,0.08,p.pos.y+sz.y*0.5),Vector3(sz.x-0.1,0.09,sz.y-0.1),Color("f6d568"))
-			status.text = t(17)+"  #%d" % (id+1)
+			hints_left -= 1
+			hints_used += 1
+			status.text = t(17)+"  #%d  ·  " % (id+1)+sw(8)+": "+str(hints_left)
 			return
 
 func win() -> void:
 	if mode!="play" or board==null or not board.complete(): return
 	mode = "win"
 	if not completed.has(level_index+1): completed.append(level_index+1)
+	var rating := 3 if hints_used==0 and moves<=board.level.items.size()+1 else (2 if hints_used<=1 and moves<=board.level.items.size()+4 else 1)
+	var score_key := str(level_index+1)
+	best_stars[score_key] = maxi(int(best_stars.get(score_key,0)),rating)
 	save_progress()
 	var f := FileAccess.open("user://last_replay.json",FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify({"level":level_index+1,"actions":actions}))
@@ -1605,6 +1699,8 @@ func win() -> void:
 	for i in range(3):
 		var star := picture(play_header,"star",Rect2(194+i*104,133,92,86))
 		star.pivot_offset = star.size*0.5
+		if i>=rating: star.modulate = Color(0.38,0.43,0.38)
+		if reduced_motion: continue
 		star.scale = Vector2.ZERO
 		var tw := star.create_tween()
 		tw.tween_interval(float(i)*0.095)
@@ -1612,7 +1708,7 @@ func win() -> void:
 	var celebration := Node2D.new()
 	ui.add_child(celebration)
 	celebration.position = Vector2(360,290)
-	motion_confetti.burst(celebration)
+	if not reduced_motion: motion_confetti.burst(celebration)
 	play_tray = plate(ui,Rect2(18,961+extra_height()*0.5,684,303))
 	play_tray.name = "WinTray"
 	text_at(play_tray,extra(0)+"  %02d / %02d" % [completed.size(),levels.size()],Rect2(14,8,656,42),27,INK)

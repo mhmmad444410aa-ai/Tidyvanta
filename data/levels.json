@@ -72,59 +72,66 @@
     "w": 4,
     "h": 3,
     "zones": [
-      "AABB",
-      "AABB",
-      "AABB"
+      "BBBA",
+      "BBBA",
+      "AABA"
     ],
     "items": [
       {
-        "kind": "spoon",
-        "w": 1,
-        "h": 1,
+        "kind": "fork",
+        "w": 2,
+        "h": 2,
         "zone": "B",
         "color": 0
       },
       {
-        "kind": "fork",
+        "kind": "knife",
         "w": 1,
-        "h": 1,
+        "h": 2,
         "zone": "A",
         "color": 1
-      },
-      {
-        "kind": "knife",
-        "w": 2,
-        "h": 2,
-        "zone": "B",
-        "color": 2
       },
       {
         "kind": "whisk",
         "w": 1,
         "h": 2,
+        "zone": "B",
+        "color": 2
+      },
+      {
+        "kind": "bowl",
+        "w": 2,
+        "h": 1,
         "zone": "A",
         "color": 3
       },
       {
-        "kind": "bowl",
+        "kind": "cup",
+        "w": 1,
+        "h": 1,
+        "zone": "B",
+        "color": 4
+      },
+      {
+        "kind": "spoon",
         "w": 1,
         "h": 1,
         "zone": "A",
-        "color": 4
+        "color": 5
       }
     ],
     "solution": [
       {
         "id": 0,
-        "x": 3,
-        "y": 2,
+        "x": 0,
+        "y": 0,
         "rot": false
       },
       {
         "id": 1,
         "x": 0,
-        "y": 1,
-        "rot": false
+        "y": 2,
+        "rot": true
       },
       {
         "id": 2,
@@ -134,13 +141,19 @@
       },
       {
         "id": 3,
-        "x": 1,
+        "x": 3,
         "y": 0,
-        "rot": false
+        "rot": true
       },
       {
         "id": 4,
-        "x": 1,
+        "x": 2,
+        "y": 2,
+        "rot": false
+      },
+      {
+        "id": 5,
+        "x": 3,
         "y": 2,
         "rot": false
       }
@@ -152,91 +165,104 @@
     "w": 5,
     "h": 4,
     "zones": [
-      ".....",
-      ".....",
-      ".....",
-      "....."
+      ".A.BB",
+      "AAABB",
+      "BB.B.",
+      ".AAAA"
     ],
     "items": [
+      {
+        "kind": "knife",
+        "w": 2,
+        "h": 2,
+        "zone": "A",
+        "color": 0
+      },
+      {
+        "kind": "whisk",
+        "w": 3,
+        "h": 1,
+        "zone": "B",
+        "color": 1
+      },
+      {
+        "kind": "bowl",
+        "w": 3,
+        "h": 1,
+        "zone": "A",
+        "color": 2
+      },
+      {
+        "kind": "cup",
+        "w": 2,
+        "h": 2,
+        "zone": "B",
+        "color": 3
+      },
       {
         "kind": "spoon",
         "w": 2,
         "h": 1,
-        "zone": ".",
-        "color": 0
+        "zone": "A",
+        "color": 4
       },
       {
         "kind": "fork",
-        "w": 2,
-        "h": 1,
-        "zone": ".",
-        "color": 1
+        "w": 1,
+        "h": 2,
+        "zone": "B",
+        "color": 5
       },
       {
         "kind": "knife",
         "w": 1,
-        "h": 1,
-        "zone": ".",
-        "color": 2
-      },
-      {
-        "kind": "whisk",
-        "w": 1,
-        "h": 1,
-        "zone": ".",
-        "color": 3
-      },
-      {
-        "kind": "bowl",
-        "w": 1,
         "h": 2,
-        "zone": ".",
-        "color": 4
-      },
-      {
-        "kind": "cup",
-        "w": 1,
-        "h": 1,
-        "zone": ".",
-        "color": 5
+        "zone": "A",
+        "color": 0
       }
     ],
     "solution": [
       {
         "id": 0,
-        "x": 2,
-        "y": 3,
-        "rot": false
-      },
-      {
-        "id": 1,
         "x": 0,
         "y": 0,
         "rot": false
       },
       {
+        "id": 1,
+        "x": 2,
+        "y": 0,
+        "rot": false
+      },
+      {
         "id": 2,
-        "x": 0,
+        "x": 2,
+        "y": 1,
+        "rot": true
+      },
+      {
+        "id": 3,
+        "x": 3,
         "y": 1,
         "rot": false
       },
       {
-        "id": 3,
-        "x": 2,
-        "y": 2,
+        "id": 4,
+        "x": 3,
+        "y": 3,
         "rot": false
       },
       {
-        "id": 4,
+        "id": 5,
         "x": 0,
         "y": 2,
         "rot": true
       },
       {
-        "id": 5,
-        "x": 1,
+        "id": 6,
+        "x": 0,
         "y": 3,
-        "rot": false
+        "rot": true
       }
     ]
   },
@@ -246,104 +272,117 @@
     "w": 5,
     "h": 4,
     "zones": [
-      "AABBB",
-      "AABBB",
-      "AABBB",
-      "AABBB"
+      "BBAAA",
+      "BBBAA",
+      "BBBAA",
+      "ABBAA"
     ],
     "items": [
       {
-        "kind": "spoon",
-        "w": 1,
+        "kind": "whisk",
+        "w": 2,
         "h": 2,
-        "zone": "A",
+        "zone": "B",
         "color": 0
       },
       {
-        "kind": "fork",
+        "kind": "bowl",
         "w": 1,
-        "h": 1,
+        "h": 3,
         "zone": "A",
         "color": 1
-      },
-      {
-        "kind": "knife",
-        "w": 1,
-        "h": 1,
-        "zone": "B",
-        "color": 2
-      },
-      {
-        "kind": "whisk",
-        "w": 1,
-        "h": 2,
-        "zone": "B",
-        "color": 3
-      },
-      {
-        "kind": "bowl",
-        "w": 2,
-        "h": 1,
-        "zone": "B",
-        "color": 4
       },
       {
         "kind": "cup",
         "w": 2,
         "h": 1,
+        "zone": "B",
+        "color": 2
+      },
+      {
+        "kind": "spoon",
+        "w": 2,
+        "h": 2,
+        "zone": "A",
+        "color": 3
+      },
+      {
+        "kind": "fork",
+        "w": 1,
+        "h": 2,
+        "zone": "B",
+        "color": 4
+      },
+      {
+        "kind": "knife",
+        "w": 1,
+        "h": 1,
         "zone": "A",
         "color": 5
       },
       {
-        "kind": "spoon",
-        "w": 1,
-        "h": 2,
+        "kind": "whisk",
+        "w": 2,
+        "h": 1,
         "zone": "B",
         "color": 0
+      },
+      {
+        "kind": "bowl",
+        "w": 1,
+        "h": 2,
+        "zone": "A",
+        "color": 1
       }
     ],
     "solution": [
       {
         "id": 0,
         "x": 0,
-        "y": 1,
+        "y": 0,
         "rot": false
       },
       {
         "id": 1,
-        "x": 1,
-        "y": 1,
-        "rot": false
-      },
-      {
-        "id": 2,
-        "x": 3,
-        "y": 2,
-        "rot": false
-      },
-      {
-        "id": 3,
-        "x": 3,
-        "y": 3,
+        "x": 2,
+        "y": 0,
         "rot": true
       },
       {
-        "id": 4,
+        "id": 2,
         "x": 2,
         "y": 1,
         "rot": true
       },
       {
-        "id": 5,
-        "x": 1,
+        "id": 3,
+        "x": 3,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 4,
+        "x": 0,
         "y": 2,
         "rot": true
       },
       {
-        "id": 6,
-        "x": 4,
-        "y": 0,
+        "id": 5,
+        "x": 0,
+        "y": 3,
         "rot": false
+      },
+      {
+        "id": 6,
+        "x": 1,
+        "y": 3,
+        "rot": false
+      },
+      {
+        "id": 7,
+        "x": 3,
+        "y": 3,
+        "rot": true
       }
     ]
   },
@@ -420,76 +459,89 @@
     "w": 4,
     "h": 3,
     "zones": [
-      "AABB",
-      "AABB",
-      "AABB"
+      "ABBB",
+      "ABBB",
+      "ABAA"
     ],
     "items": [
       {
-        "kind": "juice",
+        "kind": "milk",
         "w": 1,
         "h": 2,
         "zone": "A",
         "color": 0
       },
       {
-        "kind": "milk",
+        "kind": "jar",
         "w": 1,
         "h": 2,
         "zone": "B",
         "color": 1
       },
       {
-        "kind": "jar",
+        "kind": "fruit",
         "w": 2,
         "h": 1,
-        "zone": "B",
-        "color": 2
-      },
-      {
-        "kind": "fruit",
-        "w": 1,
-        "h": 1,
         "zone": "A",
-        "color": 3
+        "color": 2
       },
       {
         "kind": "cheese",
         "w": 1,
         "h": 1,
         "zone": "B",
+        "color": 3
+      },
+      {
+        "kind": "box",
+        "w": 1,
+        "h": 1,
+        "zone": "A",
         "color": 4
+      },
+      {
+        "kind": "juice",
+        "w": 2,
+        "h": 2,
+        "zone": "B",
+        "color": 5
       }
     ],
     "solution": [
       {
         "id": 0,
-        "x": 0,
-        "y": 0,
+        "x": 2,
+        "y": 2,
         "rot": true
       },
       {
         "id": 1,
-        "x": 3,
-        "y": 1,
+        "x": 1,
+        "y": 0,
         "rot": false
       },
       {
         "id": 2,
-        "x": 2,
+        "x": 0,
         "y": 0,
         "rot": true
       },
       {
         "id": 3,
-        "x": 0,
-        "y": 1,
+        "x": 1,
+        "y": 2,
         "rot": false
       },
       {
         "id": 4,
-        "x": 2,
+        "x": 0,
         "y": 2,
+        "rot": false
+      },
+      {
+        "id": 5,
+        "x": 2,
+        "y": 0,
         "rot": false
       }
     ]
@@ -500,90 +552,103 @@
     "w": 5,
     "h": 4,
     "zones": [
-      ".....",
-      ".....",
-      ".....",
-      "....."
+      ".BB.B",
+      ".BABB",
+      "BBA.B",
+      ".A.A."
     ],
     "items": [
+      {
+        "kind": "jar",
+        "w": 3,
+        "h": 1,
+        "zone": "B",
+        "color": 0
+      },
+      {
+        "kind": "fruit",
+        "w": 3,
+        "h": 1,
+        "zone": "A",
+        "color": 1
+      },
+      {
+        "kind": "cheese",
+        "w": 2,
+        "h": 2,
+        "zone": "B",
+        "color": 2
+      },
+      {
+        "kind": "box",
+        "w": 2,
+        "h": 1,
+        "zone": "A",
+        "color": 3
+      },
       {
         "kind": "juice",
         "w": 1,
         "h": 2,
-        "zone": ".",
-        "color": 0
-      },
-      {
-        "kind": "milk",
-        "w": 2,
-        "h": 2,
-        "zone": ".",
-        "color": 1
-      },
-      {
-        "kind": "jar",
-        "w": 1,
-        "h": 2,
-        "zone": ".",
-        "color": 2
-      },
-      {
-        "kind": "fruit",
-        "w": 1,
-        "h": 1,
-        "zone": ".",
-        "color": 3
-      },
-      {
-        "kind": "cheese",
-        "w": 1,
-        "h": 2,
-        "zone": ".",
+        "zone": "B",
         "color": 4
       },
       {
-        "kind": "box",
+        "kind": "milk",
         "w": 1,
-        "h": 1,
-        "zone": ".",
+        "h": 2,
+        "zone": "A",
         "color": 5
+      },
+      {
+        "kind": "jar",
+        "w": 2,
+        "h": 2,
+        "zone": "B",
+        "color": 0
       }
     ],
     "solution": [
       {
         "id": 0,
         "x": 0,
-        "y": 1,
-        "rot": true
+        "y": 0,
+        "rot": false
       },
       {
         "id": 1,
         "x": 2,
-        "y": 0,
-        "rot": false
+        "y": 1,
+        "rot": true
       },
       {
         "id": 2,
-        "x": 2,
-        "y": 2,
+        "x": 0,
+        "y": 1,
         "rot": false
       },
       {
         "id": 3,
-        "x": 4,
-        "y": 0,
+        "x": 0,
+        "y": 3,
         "rot": false
       },
       {
         "id": 4,
         "x": 3,
         "y": 2,
-        "rot": false
+        "rot": true
       },
       {
         "id": 5,
-        "x": 0,
+        "x": 3,
         "y": 3,
+        "rot": true
+      },
+      {
+        "id": 6,
+        "x": 3,
+        "y": 0,
         "rot": false
       }
     ]
@@ -594,84 +659,91 @@
     "w": 5,
     "h": 4,
     "zones": [
+      "AAABB",
       "AABBB",
       "AABBB",
-      "AABBB",
-      "AABBB"
+      "AABBA"
     ],
     "items": [
       {
-        "kind": "juice",
-        "w": 2,
-        "h": 2,
-        "zone": "B",
+        "kind": "fruit",
+        "w": 1,
+        "h": 3,
+        "zone": "A",
         "color": 0
       },
       {
-        "kind": "milk",
+        "kind": "cheese",
         "w": 2,
         "h": 1,
         "zone": "B",
         "color": 1
       },
       {
-        "kind": "jar",
+        "kind": "box",
         "w": 2,
-        "h": 1,
+        "h": 2,
         "zone": "A",
         "color": 2
-      },
-      {
-        "kind": "fruit",
-        "w": 1,
-        "h": 2,
-        "zone": "A",
-        "color": 3
-      },
-      {
-        "kind": "cheese",
-        "w": 1,
-        "h": 1,
-        "zone": "B",
-        "color": 4
-      },
-      {
-        "kind": "box",
-        "w": 1,
-        "h": 2,
-        "zone": "A",
-        "color": 5
       },
       {
         "kind": "juice",
         "w": 1,
         "h": 2,
         "zone": "B",
+        "color": 3
+      },
+      {
+        "kind": "milk",
+        "w": 1,
+        "h": 1,
+        "zone": "A",
+        "color": 4
+      },
+      {
+        "kind": "jar",
+        "w": 2,
+        "h": 1,
+        "zone": "B",
+        "color": 5
+      },
+      {
+        "kind": "fruit",
+        "w": 1,
+        "h": 2,
+        "zone": "A",
         "color": 0
+      },
+      {
+        "kind": "cheese",
+        "w": 2,
+        "h": 2,
+        "zone": "B",
+        "color": 1
       }
     ],
     "solution": [
       {
         "id": 0,
-        "x": 2,
-        "y": 2,
-        "rot": false
-      },
-      {
-        "id": 1,
-        "x": 3,
-        "y": 0,
-        "rot": false
-      },
-      {
-        "id": 2,
-        "x": 1,
+        "x": 0,
         "y": 0,
         "rot": true
       },
       {
-        "id": 3,
+        "id": 1,
+        "x": 2,
+        "y": 1,
+        "rot": true
+      },
+      {
+        "id": 2,
         "x": 0,
+        "y": 1,
+        "rot": false
+      },
+      {
+        "id": 3,
+        "x": 3,
         "y": 2,
         "rot": true
       },
@@ -683,15 +755,21 @@
       },
       {
         "id": 5,
-        "x": 0,
-        "y": 0,
+        "x": 2,
+        "y": 3,
         "rot": false
       },
       {
         "id": 6,
-        "x": 2,
-        "y": 1,
+        "x": 0,
+        "y": 3,
         "rot": true
+      },
+      {
+        "id": 7,
+        "x": 3,
+        "y": 0,
+        "rot": false
       }
     ]
   },
@@ -768,77 +846,90 @@
     "w": 4,
     "h": 3,
     "zones": [
-      "AABB",
-      "AABB",
-      "AABB"
+      "AABA",
+      "BBBA",
+      "BBBA"
     ],
     "items": [
       {
-        "kind": "shirt",
+        "kind": "towel",
         "w": 1,
-        "h": 1,
+        "h": 2,
         "zone": "B",
         "color": 0
       },
       {
-        "kind": "towel",
-        "w": 1,
-        "h": 1,
-        "zone": "B",
-        "color": 1
-      },
-      {
         "kind": "shoe",
-        "w": 1,
+        "w": 2,
         "h": 1,
         "zone": "A",
-        "color": 2
+        "color": 1
       },
       {
         "kind": "hat",
         "w": 1,
         "h": 1,
         "zone": "B",
-        "color": 3
+        "color": 2
       },
       {
         "kind": "bag",
         "w": 1,
         "h": 1,
         "zone": "A",
+        "color": 3
+      },
+      {
+        "kind": "box",
+        "w": 2,
+        "h": 2,
+        "zone": "B",
         "color": 4
+      },
+      {
+        "kind": "shirt",
+        "w": 1,
+        "h": 2,
+        "zone": "A",
+        "color": 5
       }
     ],
     "solution": [
       {
         "id": 0,
         "x": 2,
-        "y": 2,
+        "y": 1,
         "rot": false
       },
       {
         "id": 1,
         "x": 3,
         "y": 1,
-        "rot": false
+        "rot": true
       },
       {
         "id": 2,
-        "x": 1,
-        "y": 1,
+        "x": 2,
+        "y": 0,
         "rot": false
       },
       {
         "id": 3,
-        "x": 2,
-        "y": 1,
+        "x": 3,
+        "y": 0,
         "rot": false
       },
       {
         "id": 4,
         "x": 0,
-        "y": 2,
+        "y": 1,
         "rot": false
+      },
+      {
+        "id": 5,
+        "x": 0,
+        "y": 0,
+        "rot": true
       }
     ]
   },
@@ -848,91 +939,104 @@
     "w": 5,
     "h": 4,
     "zones": [
-      ".....",
-      ".....",
-      ".....",
-      "....."
+      "AAAA.",
+      "BB.B.",
+      "BBA.B",
+      "B.A.A"
     ],
     "items": [
       {
-        "kind": "shirt",
-        "w": 2,
+        "kind": "shoe",
+        "w": 3,
         "h": 1,
-        "zone": ".",
+        "zone": "A",
         "color": 0
       },
       {
-        "kind": "towel",
+        "kind": "hat",
         "w": 2,
-        "h": 1,
-        "zone": ".",
+        "h": 2,
+        "zone": "B",
         "color": 1
       },
       {
-        "kind": "shoe",
-        "w": 1,
-        "h": 1,
-        "zone": ".",
-        "color": 2
-      },
-      {
-        "kind": "hat",
-        "w": 1,
-        "h": 1,
-        "zone": ".",
-        "color": 3
-      },
-      {
         "kind": "bag",
-        "w": 1,
+        "w": 2,
         "h": 1,
-        "zone": ".",
-        "color": 4
+        "zone": "A",
+        "color": 2
       },
       {
         "kind": "box",
         "w": 1,
-        "h": 1,
-        "zone": ".",
+        "h": 2,
+        "zone": "B",
+        "color": 3
+      },
+      {
+        "kind": "shirt",
+        "w": 1,
+        "h": 2,
+        "zone": "A",
+        "color": 4
+      },
+      {
+        "kind": "towel",
+        "w": 2,
+        "h": 2,
+        "zone": "B",
         "color": 5
+      },
+      {
+        "kind": "shoe",
+        "w": 1,
+        "h": 3,
+        "zone": "A",
+        "color": 0
       }
     ],
     "solution": [
       {
         "id": 0,
-        "x": 1,
-        "y": 1,
+        "x": 2,
+        "y": 0,
         "rot": true
       },
       {
         "id": 1,
         "x": 3,
-        "y": 2,
-        "rot": true
+        "y": 1,
+        "rot": false
       },
       {
         "id": 2,
-        "x": 4,
+        "x": 3,
         "y": 0,
         "rot": false
       },
       {
         "id": 3,
-        "x": 4,
+        "x": 0,
         "y": 1,
-        "rot": false
+        "rot": true
       },
       {
         "id": 4,
-        "x": 3,
-        "y": 1,
-        "rot": false
+        "x": 0,
+        "y": 0,
+        "rot": true
       },
       {
         "id": 5,
-        "x": 3,
-        "y": 0,
+        "x": 0,
+        "y": 2,
         "rot": false
+      },
+      {
+        "id": 6,
+        "x": 2,
+        "y": 3,
+        "rot": true
       }
     ]
   },
@@ -942,60 +1046,67 @@
     "w": 5,
     "h": 4,
     "zones": [
-      "AABBB",
-      "AABBB",
-      "AABBB",
-      "AABBB"
+      "ABBAA",
+      "BBBAA",
+      "BBBAA",
+      "BBAAA"
     ],
     "items": [
       {
-        "kind": "shirt",
-        "w": 1,
-        "h": 2,
+        "kind": "hat",
+        "w": 2,
+        "h": 1,
         "zone": "B",
         "color": 0
       },
       {
-        "kind": "towel",
+        "kind": "bag",
         "w": 2,
         "h": 2,
-        "zone": "B",
+        "zone": "A",
         "color": 1
-      },
-      {
-        "kind": "shoe",
-        "w": 2,
-        "h": 1,
-        "zone": "A",
-        "color": 2
-      },
-      {
-        "kind": "hat",
-        "w": 1,
-        "h": 1,
-        "zone": "B",
-        "color": 3
-      },
-      {
-        "kind": "bag",
-        "w": 1,
-        "h": 1,
-        "zone": "A",
-        "color": 4
       },
       {
         "kind": "box",
         "w": 1,
-        "h": 1,
+        "h": 2,
         "zone": "B",
-        "color": 5
+        "color": 2
       },
       {
         "kind": "shirt",
         "w": 1,
         "h": 1,
+        "zone": "A",
+        "color": 3
+      },
+      {
+        "kind": "towel",
+        "w": 2,
+        "h": 1,
+        "zone": "B",
+        "color": 4
+      },
+      {
+        "kind": "shoe",
+        "w": 1,
+        "h": 2,
+        "zone": "A",
+        "color": 5
+      },
+      {
+        "kind": "hat",
+        "w": 2,
+        "h": 2,
         "zone": "B",
         "color": 0
+      },
+      {
+        "kind": "bag",
+        "w": 3,
+        "h": 1,
+        "zone": "A",
+        "color": 1
       }
     ],
     "solution": [
@@ -1007,8 +1118,8 @@
       },
       {
         "id": 1,
-        "x": 2,
-        "y": 2,
+        "x": 3,
+        "y": 1,
         "rot": false
       },
       {
@@ -1019,25 +1130,31 @@
       },
       {
         "id": 3,
-        "x": 4,
+        "x": 0,
         "y": 0,
         "rot": false
       },
       {
         "id": 4,
         "x": 1,
-        "y": 1,
-        "rot": false
-      },
-      {
-        "id": 5,
-        "x": 2,
         "y": 0,
         "rot": false
       },
       {
+        "id": 5,
+        "x": 3,
+        "y": 0,
+        "rot": true
+      },
+      {
         "id": 6,
-        "x": 4,
+        "x": 0,
+        "y": 2,
+        "rot": false
+      },
+      {
+        "id": 7,
+        "x": 2,
         "y": 3,
         "rot": false
       }

@@ -22,6 +22,14 @@ class Levels(unittest.TestCase):
                             self.assertTrue(0<=x<level['w'] and 0<=y<level['h'])
                             self.assertNotIn((x,y),cells); cells.add((x,y))
                             self.assertIn(level['zones'][y][x],['.',item['zone']])
+    def test_harder_stages(self):
+        for level in generate():
+            stage=(level['id']-1)%4
+            if stage:
+                self.assertEqual(len(level['items']),5+stage)
+                self.assertEqual(sum(i['w']*i['h'] for i in level['items']),level['w']*level['h'])
+                self.assertGreaterEqual(sum(p['rot'] for p in level['solution']),1)
+                self.assertEqual({i['zone'] for i in level['items']},{'A','B'})
     def test_unique(self):
         levels=generate()
         self.assertEqual(len({json.dumps([l['zones'],l['items']],sort_keys=True) for l in levels}),12)
