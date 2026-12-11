@@ -301,7 +301,7 @@ func load_progress() -> void:
 					var number := int(entry)
 					if float(number)==float(entry) and number>=1 and number<=levels.size() and not completed.has(number):
 						completed.append(number)
-			sound_enabled = bool(data.get("sound",true))
+		sound_enabled = bool(data.get("sound",true))
 		volume_percent = clampi(int(data.get("volume",75)),25,100)
 		vibration_enabled = bool(data.get("vibration",true))
 		shadows_enabled = bool(data.get("shadows",true))
@@ -759,7 +759,8 @@ func show_settings() -> void:
 	var keys := ["language","sound","volume","vibration","shadows","motion","timer","expert"]
 	for i in range(keys.size()):
 		var key: String = keys[i]
-		var action: Callable = show_language if key=="language" else func(): change_setting(key)
+		var action: Callable = show_language
+		if key!="language": action = func(): change_setting(key)
 		setting_button(p,Rect2(22+(i%2)*320,124+int(i/2)*158,308,142),str(names[i]),str(values[i]),action)
 	var total := 0
 	for value in best_stars.values(): total += clampi(int(value),0,3)
@@ -1360,6 +1361,7 @@ func update_inventory() -> void:
 		b.text = "%d×%d" % [sz.x,sz.y] + ("\n"+zone if zone!="." else "") + (" ✓" if board.placed.has(id) else "")
 		var caption: Label = b.get_node("Caption")
 		caption.text = b.text
+		caption.add_theme_color_override("font_color",Color("226044") if zone=="A" else (Color("8d3c2a") if zone=="B" else INK))
 		var art := "gold_tile" if selected==id else "cream_tile"
 		set_button_skin(b,art,18.0)
 		b.add_theme_stylebox_override("normal",play_skin("item_selected" if selected==id else "item"))
@@ -1652,7 +1654,7 @@ func place_at(cell: Vector2i) -> void:
 		hint_node = null
 	render_pieces()
 	refresh_inventory()
-	status.text = t(6)
+	status.text = t(6)+"  ·  "+sw(8)+": "+str(hints_left)
 	if board.complete(): win()
 
 func show_hint() -> void:
