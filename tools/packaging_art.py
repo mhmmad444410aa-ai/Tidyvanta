@@ -21,7 +21,7 @@ GLYPHS={
 def png(kind):
     palette={
         "juice":((255,232,180),(223,120,40),(99,60,25),"JUICE"),
-        "milk":((239,248,246),(71,139,164),(34,83,110),"MILK"),
+        "milk":((226,241,245),(39,103,149),(21,62,98),"MILK"),
         "jar":((250,220,149),(159,101,39),(97,61,30),"HONEY")
     }
     base,accent,ink,word=palette[kind]
@@ -96,8 +96,8 @@ def decorate(doc,rest,kind):
             bv=doc["bufferViews"][a["bufferView"]]
             offset=bv.get("byteOffset",0)+a.get("byteOffset",0);stride=bv.get("byteStride",12)
             pts=[struct.unpack_from("<3f",data,offset+i*stride) for i in range(a["count"])]
-            # The milk source mesh uses Z-up locally, with an existing node rotation to Y-up.
-            points=[(x,z,-y) if kind=="milk" else (x,y,z) for x,y,z in pts]
+            # The selected milk and juice cartons, and jar, are all Y-up.
+            points=pts
             lo=[min(q[i] for q in points) for i in range(3)];hi=[max(q[i] for q in points) for i in range(3)]
             cx=(lo[0]+hi[0])/2;cz=(lo[2]+hi[2])/2
             uv=[]

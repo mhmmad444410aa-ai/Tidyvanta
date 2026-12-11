@@ -27,6 +27,25 @@ func _initialize() -> void:
 			if bounds.size.x>2.001 or bounds.size.y>2.001 or bounds.size.z>2.001 or absf(bounds.position.y)>0.002:
 				push_error("Model exceeds fitted footprint or floats: "+str(kind))
 				failed = true
+	var levels_file := FileAccess.open("res://data/levels.json",FileAccess.READ)
+	var stages: Array = JSON.parse_string(levels_file.get_as_text())
+	var tested := 0
+	for stage in stages:
+		for item in stage.items:
+			for turn in [false,true]:
+				var sz := Vector2(float(item.h),float(item.w)) if turn else Vector2(float(item.w),float(item.h))
+				var height := 1.02 if str(item.kind) in ["milk","juice","jar","cup","bag","fruit"] else 0.90
+				var fitted := library.attach(str(item.kind),host,sz*0.98,height)
+				if fitted==null:
+					failed = true
+					continue
+				var b := library.bounds_of(fitted)
+				if b.size.x>sz.x+0.001 or b.size.z>sz.y+0.001 or b.size.y>height+0.001 or absf(b.position.y)>0.002:
+					push_error("Model outside stage footprint: "+str(item.kind))
+					failed = true
+				fitted.free()
+				tested += 1
+	print("Stage footprint and height checks: ",tested)
 	print("External asset geometry verified: %d/%d" % [count,library.paths.size()])
 	print("Curated CC0 replacements verified: %d/%d" % [curated,expected.size()])
 	host.free()

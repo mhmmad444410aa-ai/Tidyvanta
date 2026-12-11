@@ -17,14 +17,14 @@ BASE = "https://raw.githubusercontent.com/M3-org/base-meshes/" + REV
 LICENSE = "https://github.com/M3-org/base-meshes/blob/" + REV + "/LICENSE"
 # kind: upstream name, exact git blob SHA1, sRGB color, metallic, roughness
 MODELS = {
-    "spoon": ("spoon", "a36da3808a797a56706d46c588ae9005cb23f89c", "bfcdd1", .24, .57),
-    "fork": ("fork", "cb52e58f27614674e029eb0af1303325e0ac5e90", "c8d3d6", .24, .57),
-    "knife": ("butter_knife", "d2dd31fecf42b262df52b91afe3f66fcec3a55f5", "d1d9dc", .24, .59),
-    "whisk": ("balloon_whisk", "c5ae7b90d8144b27eacd91313e3635ab6d01ec45", "aabec4", .20, .56),
+    "spoon": ("spoon", "a36da3808a797a56706d46c588ae9005cb23f89c", "73858c", .10, .78),
+    "fork": ("fork", "cb52e58f27614674e029eb0af1303325e0ac5e90", "788a90", .10, .78),
+    "knife": ("butter_knife", "d2dd31fecf42b262df52b91afe3f66fcec3a55f5", "7e8d94", .10, .80),
+    "whisk": ("balloon_whisk", "c5ae7b90d8144b27eacd91313e3635ab6d01ec45", "687e86", .08, .77),
     "bowl": ("bowl_01", "a86c3defbe2d2ea07e1323f11c5c36829f389b51", "86b5a0", .0, .39),
     "cup": ("coffee_cup", "9c91e6b29ad8244029da09778717598be58f17fe", "e3c18b", .0, .40),
     "juice": ("drink_carton_01", "c0bc14fd659d029b9c9b32abf2ae6d83e6517fae", "edb56b", .0, .60),
-    "milk": ("milk_jug", "8a0bae68efd6ae9405a33a24030df4d31844ca31", "d4e4ed", .0, .46),
+    "milk": ("drink_carton_01", "c0bc14fd659d029b9c9b32abf2ae6d83e6517fae", "d4e4ed", .0, .68),
     "jar": ("glass_jar_01", "e7b1d62105af506b97c3ddec4ea5a40c3190b9c7", "cda16b", .05, .35),
     "fruit": ("apple", "04d7f5b978dc96c038f4ce7b64a3eca17d6e5453", "c25d4c", .0, .40),
     "box": ("cardboard_box_01", "54b9d062d94b4b2ae17a5fb00dabe1f2c8c7be99", "c6a67c", .0, .75),
@@ -70,6 +70,13 @@ def rewrite(blob, kind, color, metallic, roughness):
     if kind in {"juice","milk","jar"}:
         from packaging_art import decorate
         doc,rest=decorate(doc,rest,kind)
+    if kind in {"milk","juice"}:
+        # Short, broad milk carton and a narrower orange juice carton.
+        scene=doc["scenes"][doc.get("scene",0)]
+        node=len(doc["nodes"])
+        scale=[1.48,.82,1.48] if kind=="milk" else [1.13,.94,1.13]
+        doc["nodes"].append({"name":"Packaging proportions","scale":scale,"children":scene["nodes"]})
+        scene["nodes"]=[node]
     doc["asset"]["generator"]="Tidyvanta curated CC0 geometry; original source recorded"
     raw=json.dumps(doc,separators=(",",":")).encode()
     raw+=b" "*((-len(raw))%4)

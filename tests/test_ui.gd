@@ -172,8 +172,18 @@ func verify_screen(name: String) -> void:
 
 func verify_large_board() -> void:
 	var area: Rect2 = game.play_area()
-	var frame: Rect2 = game.projected_board_bounds(0.36,0.95,-0.60)
+	var frame: Rect2 = game.projected_board_bounds(0.36,1.15,-0.60)
 	check(area.grow(2.0).encloses(frame),"Board frame clips HUD at level "+str(game.level_index+1))
+	if game.mode=="play":
+		var metrics: Vector3 = game.play_ui_metrics()
+		for item_button in game.inventory_buttons.values():
+			var card: Button = item_button
+			check(absf(card.size.y-metrics.z)<0.1,"Adaptive item height mismatch")
+			check(game.play_tray.get_global_rect().encloses(card.get_global_rect()),"Item card clips tray")
+			var thumb: TextureRect = card.get_node("RealItemPreview")
+			check(card.get_global_rect().encloses(thumb.get_global_rect()),"Adaptive icon clips card")
+		if game.extra_height()>=300.0:
+			check(metrics.z>=108.0,"Tall viewport did not enlarge inventory")
 	var top: Rect2 = game.play_header.get_global_rect()
 	var bottom: Rect2 = game.play_tray.get_global_rect()
 	check(not top.intersects(frame) and not bottom.intersects(frame),"Board overlaps actual HUD")

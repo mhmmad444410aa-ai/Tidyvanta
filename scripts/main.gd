@@ -49,6 +49,7 @@ var last_preview_id := -1
 var last_preview_rot := false
 var inventory_buttons: Dictionary = {}
 var play_header: Panel
+var item_card_height := 74.0
 var play_tray: Panel
 var stage_bar: ProgressBar
 var premium_textures: Dictionary = {}
@@ -208,10 +209,10 @@ func fit_play_area() -> void:
 	cam.position = Vector3(4.8,16,0)
 	cam.look_at(Vector3.ZERO)
 	cam.size = 8.3
-	var bounds := projected_board_bounds(0.36,0.95,-0.60)
+	var bounds := projected_board_bounds(0.36,1.15,-0.60)
 	var factor := minf(target.size.x/maxf(bounds.size.x,1.0),target.size.y/maxf(bounds.size.y,1.0))
 	cam.size /= maxf(factor,0.01)
-	bounds = projected_board_bounds(0.36,0.95,-0.60)
+	bounds = projected_board_bounds(0.36,1.15,-0.60)
 	var delta := target.get_center()-bounds.get_center()
 	var units_per_pixel := cam.size/maxf(view.size.x,1.0)
 	cam.position += cam.global_transform.basis.x*(-delta.x*units_per_pixel)
@@ -892,6 +893,17 @@ func play_control(parent: Control, rect: Rect2, title: String, action: Callable,
 		label.add_theme_font_size_override("font_size",font_size)
 	return b
 
+# Allocate spare portrait height to larger real item previews instead of clipping
+# the width-limited 3D board. Keep the original compact geometry on 16:9 screens.
+func play_ui_metrics() -> Vector3:
+	var extra := extra_height()
+	var rows := 1 if board.level.items.size()<=4 else 2
+	var bonus := minf(64.0,extra*0.20) if rows==1 else minf(38.0,extra*0.12)
+	var item_h := 74.0+bonus
+	var header_h := 100.0+minf(40.0,extra*0.125)
+	var tray_h := (212.0 if rows==1 else 294.0)+bonus*rows
+	return Vector3(header_h,tray_h,item_h)
+
 func start_level(idx: int) -> void:
 	if not is_level_unlocked(idx): return
 	cam.size = 8.3
@@ -908,7 +920,9 @@ func start_level(idx: int) -> void:
 	clear_ui()
 	board = Board.new(levels[idx])
 	build_world()
-	play_header = plate(ui,Rect2(16,8-extra_height()*0.5,688,100))
+	var metrics := play_ui_metrics()
+	item_card_height = metrics.z
+	play_header = plate(ui,Rect2(16,8-extra_height()*0.5,688,metrics.x))
 	play_header.add_theme_stylebox_override("panel",play_skin("panel"))
 	play_header.name = "PlayHeader"
 	play_control(play_header,Rect2(10,10,80,80),t(10),show_home,"home",false)
@@ -919,7 +933,11 @@ func start_level(idx: int) -> void:
 	stage_number.text_direction = Control.TEXT_DIRECTION_LTR
 	progress = text_at(play_header,"",Rect2(184,55,285,38),23,CREAM)
 	stage_bar = make_progress(play_header,Rect2(472,39,197,27),board.level.items.size(),0)
-	var tray_height := 212.0 if board.level.items.size()<=4 else 294.0
+	if metrics.x>=130.0:
+		var room_name := {"drawer":t(2),"fridge":t(3),"closet":t(4)}
+		var room_caption := text_at(play_header,str(room_name[board.level.theme]),Rect2(184,96,472,metrics.x-101),21,CREAM)
+		room_caption.name = "PlayRoomCaption"
+	var tray_height := metrics.y
 	play_tray = plate(ui,Rect2(16,1272.0+extra_height()*0.5-tray_height,688,tray_height))
 	play_tray.name = "PlayTray"
 	play_tray.add_theme_stylebox_override("panel",play_skin("panel"))
@@ -929,7 +947,7 @@ func start_level(idx: int) -> void:
 	inventory.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	play_tray.add_child(inventory)
 	inventory.position = Vector2(14,30)
-	inventory.size = Vector2(660,92 if board.level.items.size()<=4 else 172)
+	inventory.size = Vector2(660,item_card_height+8 if board.level.items.size()<=4 else item_card_height*2+12)
 	var bottom_y := tray_height-74.0
 	play_control(play_tray,Rect2(12,bottom_y,213,68),t(7),rotate_selected,"rotate")
 	play_control(play_tray,Rect2(237,bottom_y,213,68),t(8),return_selected,"return")
@@ -1173,7 +1191,8 @@ func model(parent: Node3D,item: Dictionary,sz: Vector2i, pos: Vector3,turn: bool
 	var base_size := Vector2(float(sz.y),float(sz.x)) if turn else Vector2(sz)
 	if turn:
 		body.rotation.y = PI/2.0
-	var fitted := assets.attach(str(item.kind),body,base_size*0.96,0.85)
+	var height_limit := 1.02 if str(item.kind) in ["milk","juice","jar","cup","bag","fruit"] else 0.90
+	var fitted := assets.attach(str(item.kind),body,base_size*0.98,height_limit)
 	if fitted != null:
 		body.position.y = 0.015
 		return n
@@ -1230,8 +1249,8 @@ func refresh_inventory() -> void:
 		var id := i
 		var item: Dictionary = board.level.items[i]
 		var x := float(i%4)*166.0
-		var y := float(int(i/4))*78.0
-		var b := premium_button(inventory,Rect2(x,y,162,74),"",func(): pass,"cream_tile","",17,false,false)
+		var y := float(int(i/4))*(item_card_height+4.0)
+		var b := premium_button(inventory,Rect2(x,y,162,item_card_height),"",func(): pass,"cream_tile","",17,false,false)
 		b.name = "Piece_%d" % id
 		var image := TextureRect.new()
 		image.name = "RealItemPreview"
@@ -1241,8 +1260,8 @@ func refresh_inventory() -> void:
 		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(image)
 		image.position = Vector2(3,2)
-		image.size = Vector2(119,70)
-		var caption := text_at(b,"",Rect2(121,12,39,50),18,INK)
+		image.size = Vector2(119,item_card_height-4.0)
+		var caption := text_at(b,"",Rect2(121,(item_card_height-50.0)*0.5,39,50),18,INK)
 		caption.text_direction = Control.TEXT_DIRECTION_LTR
 		caption.name = "Caption"
 		inventory_buttons[i] = b

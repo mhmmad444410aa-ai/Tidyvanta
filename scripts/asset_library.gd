@@ -49,6 +49,8 @@ func attach(kind: String, parent: Node3D, footprint: Vector2, height: float = 1.
 		return null
 	var orient := Node3D.new()
 	orient.add_child(obj)
+	if kind in ["spoon","fork","knife","whisk"]:
+		apply_satin_metal(obj)
 	var bounds := bounds_of(orient)
 	if bounds.size.x < 0.00001 or bounds.size.z < 0.00001 or bounds.size.y < 0.00001:
 		orient.free()
@@ -67,3 +69,19 @@ func attach(kind: String, parent: Node3D, footprint: Vector2, height: float = 1.
 	pivot.add_child(orient)
 	orient.position -= Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
 	return pivot
+
+# Instance material overrides avoid modifying shared imported resources.
+func apply_satin_metal(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh != null:
+			for i in range(mesh_instance.mesh.get_surface_count()):
+				var original := mesh_instance.get_active_material(i)
+				if original is StandardMaterial3D:
+					var satin := original.duplicate() as StandardMaterial3D
+					satin.metallic = 0.10
+					satin.roughness = 0.78
+					satin.metallic_specular = 0.12
+					mesh_instance.set_surface_override_material(i,satin)
+	for child in node.get_children():
+		apply_satin_metal(child)
