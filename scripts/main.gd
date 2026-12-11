@@ -36,6 +36,8 @@ var shadows_enabled := true
 var reduced_motion := false
 var timer_enabled := true
 var expert_mode := false
+var drag_assist := true
+var placement_guide := true
 var best_stars: Dictionary = {}
 var game_sun: DirectionalLight3D
 var hints_left := 3
@@ -308,13 +310,15 @@ func load_progress() -> void:
 		reduced_motion = bool(data.get("reduced_motion",false))
 		timer_enabled = bool(data.get("timer",true))
 		expert_mode = bool(data.get("expert",false))
+		drag_assist = bool(data.get("drag_assist",true))
+		placement_guide = bool(data.get("placement_guide",true))
 		var stars: Variant = data.get("best_stars",{})
 		if stars is Dictionary: best_stars = stars
 
 func save_progress() -> void:
 	var f := FileAccess.open(SAVE,FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"locale":locale,"completed":completed,"sound":sound_enabled,"volume":volume_percent,"vibration":vibration_enabled,"shadows":shadows_enabled,"reduced_motion":reduced_motion,"timer":timer_enabled,"expert":expert_mode,"best_stars":best_stars}))
+		f.store_string(JSON.stringify({"locale":locale,"completed":completed,"sound":sound_enabled,"volume":volume_percent,"vibration":vibration_enabled,"shadows":shadows_enabled,"reduced_motion":reduced_motion,"timer":timer_enabled,"expert":expert_mode,"drag_assist":drag_assist,"placement_guide":placement_guide,"best_stars":best_stars}))
 
 func clear_ui() -> void:
 	inventory_buttons.clear()
@@ -743,8 +747,18 @@ func change_setting(key: String) -> void:
 		"motion": reduced_motion = not reduced_motion
 		"timer": timer_enabled = not timer_enabled
 		"expert": expert_mode = not expert_mode
+		"drag_assist": drag_assist = not drag_assist
+		"placement_guide": placement_guide = not placement_guide
 	save_progress()
 	show_settings()
+
+const ASSIST_WORDS = {
+	"en":["Drag lift","Drop guide"],
+	"ar":["رفع القطعة","دليل الوضع"],
+	"pt_BR":["Elevar peça","Guia de encaixe"],
+	"ru":["Подъём детали","Контур укладки"],
+	"tr":["Parçayı kaldır","Yerleşim rehberi"]
+}
 
 func show_settings() -> void:
 	mode = "home"
@@ -754,17 +768,17 @@ func show_settings() -> void:
 	home_scene_background()
 	var p := plate(ui,Rect2(24,90-extra_height()*0.5,672,1060))
 	text_at(p,extra(1),Rect2(20,20,632,78),42,INK)
-	var names := [t(15),t(16),sw(0),sw(1),sw(2),sw(3),sw(4),sw(5)]
-	var values := [{"en":"English","ar":"العربية","pt_BR":"Português","ru":"Русский","tr":"Türkçe"}[locale],setting_value(sound_enabled),str(volume_percent)+"%",setting_value(vibration_enabled),setting_value(shadows_enabled),setting_value(reduced_motion),setting_value(timer_enabled),setting_value(expert_mode)]
-	var keys := ["language","sound","volume","vibration","shadows","motion","timer","expert"]
+	var names := [t(15),t(16),sw(0),sw(1),sw(2),sw(3),sw(4),sw(5),ASSIST_WORDS[locale][0],ASSIST_WORDS[locale][1]]
+	var values := [{"en":"English","ar":"العربية","pt_BR":"Português","ru":"Русский","tr":"Türkçe"}[locale],setting_value(sound_enabled),str(volume_percent)+"%",setting_value(vibration_enabled),setting_value(shadows_enabled),setting_value(reduced_motion),setting_value(timer_enabled),setting_value(expert_mode),setting_value(drag_assist),setting_value(placement_guide)]
+	var keys := ["language","sound","volume","vibration","shadows","motion","timer","expert","drag_assist","placement_guide"]
 	for i in range(keys.size()):
 		var key: String = keys[i]
 		var action: Callable = show_language
 		if key!="language": action = func(): change_setting(key)
-		setting_button(p,Rect2(22+(i%2)*320,124+int(i/2)*158,308,142),str(names[i]),str(values[i]),action)
+		setting_button(p,Rect2(22+(i%2)*320,110+int(i/2)*132,308,120),str(names[i]),str(values[i]),action)
 	var total := 0
 	for value in best_stars.values(): total += clampi(int(value),0,3)
-	text_at(p,extra(0)+"  %d / %d" % [completed.size(),levels.size()],Rect2(20,776,632,50),27,INK)
+	text_at(p,extra(0)+"  %d / %d" % [completed.size(),levels.size()],Rect2(20,774,632,50),27,INK)
 	text_at(p,sw(10)+"  %d / %d" % [total,levels.size()*3],Rect2(20,830,632,50),26,INK)
 	premium_button(p,Rect2(65,925,542,96),t(10),show_home)
 	reveal_screen()
@@ -1385,7 +1399,7 @@ func begin_inventory_drag(id: int, pointer: Vector2) -> void:
 
 func drag_pointer(screen: Vector2) -> Vector2:
 	# Lift new items above the finger; preserve the exact grab point on the board.
-	return screen-Vector2(0,DRAG_LIFT_PX) if dragging_from_inventory else screen
+	return screen-Vector2(0,DRAG_LIFT_PX) if dragging_from_inventory and drag_assist else screen
 
 func drag_origin(screen: Vector2) -> Vector2:
 	var p := world_point(drag_pointer(screen))-board_origin()
@@ -1620,6 +1634,8 @@ func show_preview(cell: Vector2i, free_position: Vector3 = Vector3(INF,INF,INF))
 	preview_valid = valid
 	preview_marker.position = center
 	preview_marker.material_override = placement_material(valid,false)
+	# Disable only the guide, not the 3D preview or collision validation.
+	preview_marker.visible = placement_guide
 	for edge in marker_edges:
 		edge.material_override = placement_material(valid,true)
 
