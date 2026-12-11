@@ -62,6 +62,13 @@ const EXTRA = {
 	"ru":["Прогресс","Настройки","Все комнаты","Текстуры: Poly Haven • Kenney","Звук включён","Звук выключен"],
 	"tr":["İlerleme","Ayarlar","Tüm odalar","Dokular: Poly Haven • Kenney","Ses açık","Ses kapalı"]
 }
+const LEVEL_WORDS = {
+	"en":["Items","Play","Locked"],
+	"ar":["القطع","ابدأ","مقفلة"],
+	"pt_BR":["Peças","Jogar","Bloqueada"],
+	"ru":["Предметы","Играть","Закрыт"],
+	"tr":["Parçalar","Oyna","Kilitli"]
+}
 const MotionTweens = preload("res://addons/tidy_motion/tweens_selected.gd")
 const MotionConfetti = preload("res://addons/tidy_motion/confetti_selected.gd")
 const MotionShader = preload("res://addons/tidy_motion/transition.gdshader")
@@ -251,7 +258,14 @@ func load_progress() -> void:
 	if data is Dictionary:
 		var lang = data.get("locale","en")
 		if LANG.has(lang): locale = lang
-		completed = data.get("completed",[])
+		completed.clear()
+		var saved: Variant = data.get("completed",[])
+		if saved is Array:
+			for entry in saved:
+				if entry is int or entry is float:
+					var number := int(entry)
+					if float(number)==float(entry) and number>=1 and number<=levels.size() and not completed.has(number):
+						completed.append(number)
 		sound_enabled = data.get("sound",true)
 
 func save_progress() -> void:
@@ -661,9 +675,28 @@ func show_settings() -> void:
 	premium_button(p,Rect2(65,425,500,90),t(10),show_home)
 	reveal_screen()
 
+# A contiguous campaign frontier prevents skipping a missing stage.
+# Existing completed levels from older saves remain replayable.
+func is_level_unlocked(idx: int) -> bool:
+	if idx<0 or idx>=levels.size():
+		return false
+	if completed.has(idx+1):
+		return true
+	for prior in range(1,idx+1):
+		if not completed.has(prior):
+			return false
+	return true
+
 func daily() -> void:
+	var available: Array[int] = []
+	for idx in range(levels.size()):
+		if is_level_unlocked(idx):
+			available.append(idx)
+	if available.is_empty():
+		return
 	var day := Time.get_date_dict_from_system()
-	start_level((int(day.year)*372+int(day.month)*31+int(day.day))%levels.size())
+	var choice := (int(day.year)*372+int(day.month)*31+int(day.day))%available.size()
+	start_level(available[choice])
 
 func toggle_sound() -> void:
 	sound_enabled = not sound_enabled
@@ -706,25 +739,50 @@ func level_thumbnail(parent: Control, kind: String, rect: Rect2) -> void:
 func level_card(rect: Rect2, idx: int, kind: String) -> void:
 	var data: Dictionary = levels[idx]
 	var done: bool = completed.has(idx+1)
+	var locked := not is_level_unlocked(idx)
 	var title := t(5)+" %02d" % (idx+1)
-	var b := home_button(rect,title,func(): start_level(idx),"level_"+kind)
+	var b := home_button(rect,title,func(): start_level(idx),"level_locked" if locked else "level_"+kind)
 	b.set_meta("level_card",idx)
+	b.set_meta("level_locked",locked)
+	b.disabled = locked
+	if locked:
+		b.tooltip_text = title+" — "+str(LEVEL_WORDS[locale][2])
+		b.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	var visual: Control = b.get_node("ButtonVisual")
 	var w := rect.size.x
 	var h := rect.size.y
-	text_at(visual,title,Rect2(15,17,w-30,48),32,INK)
-	# Actual rendered item thumbnails; choose distinct items across the puzzle.
+	text_at(visual,title,Rect2(14,12,w-28-(48 if done else 0),46),32,INK)
 	var item_count: int = data.items.size()
-	var picks: Array[int] = [0,mini(2,item_count-1),item_count-1]
-	for n in range(3):
-		var size_px := 87.0
-		level_thumbnail(visual,str(data.items[picks[n]].kind),Rect2(20+n*(w-40-size_px)/2.0,h*0.35-13,size_px,size_px))
-	text_at(visual,"%d × %d" % [int(data.w),int(data.h)],Rect2(18,h-111,w-36,36),26,INK)
-	text_at(visual,"%s  %d" % [t(13),item_count],Rect2(18,h-78,w-36,31),23,INK)
+	# One large preview and two smaller previews use the card's vertical space.
+	var picture_h := minf(182.0,h-188.0)
+	var picture_top := 62.0+(h-330.0)*0.16
+	var second := picture_h*0.49
+	level_thumbnail(visual,str(data.items[0].kind),Rect2(28,picture_top,picture_h,picture_h))
+	level_thumbnail(visual,str(data.items[mini(2,item_count-1)].kind),Rect2(w-23-second,picture_top,second,second))
+	level_thumbnail(visual,str(data.items[item_count-1].kind),Rect2(w-23-second,picture_top+picture_h-second,second,second))
+	var info_y := h-116.0
+	var dimensions := text_at(visual,"%d × %d" % [int(data.w),int(data.h)],Rect2(16,info_y,124,32),24,INK)
+	dimensions.text_direction = Control.TEXT_DIRECTION_LTR
+	var items_label := text_at(visual,"%s  %d" % [LEVEL_WORDS[locale][0],item_count],Rect2(145,info_y,w-160,32),23,INK)
+	items_label.name = "LevelItemCount"
 	if done:
-		picture(visual,"star",Rect2(w-60,15,43,43))
+		picture(visual,"star",Rect2(w-58,13,42,42))
+	var action_y := h-80.0
+	if locked:
+		var lock_icon := TextureRect.new()
+		lock_icon.name = "LevelLockIcon"
+		lock_icon.texture = preload("res://assets/ui/level_lock.svg")
+		lock_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lock_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		lock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visual.add_child(lock_icon)
+		lock_icon.position = Vector2(38,action_y)
+		lock_icon.size = Vector2(62,62)
+		text_at(visual,str(LEVEL_WORDS[locale][2]),Rect2(107,action_y,w-122,62),26,INK)
 	else:
-		picture(visual,"play_button",Rect2(w*0.5-19,h-43,38,38))
+		var launch := picture(visual,"play_button",Rect2(27,action_y-2,72,72))
+		launch.name = "LevelPlayIcon"
+		text_at(visual,t(23) if done else str(LEVEL_WORDS[locale][1]),Rect2(105,action_y,w-120,62),26,INK)
 
 func show_levels(start: int) -> void:
 	mode = "home"
@@ -746,7 +804,10 @@ func show_levels(start: int) -> void:
 	for j in range(4):
 		if completed.has(group*4+j+1):
 			count += 1
-	text_at(head,extra(0)+"  %d / 4" % count,Rect2(185,91,460,39),26,CREAM)
+	text_at(head,extra(0),Rect2(185,91,235,39),26,CREAM)
+	var count_label := text_at(head,"%d / 4" % count,Rect2(425,91,220,39),28,CREAM)
+	count_label.name = "RoomProgressNumber"
+	count_label.text_direction = Control.TEXT_DIRECTION_LTR
 	make_progress(head,Rect2(220,139,390,22),4,count)
 	for tab in range(3):
 		var tab_kind: String = ["drawer","fridge","closet"][tab]
@@ -780,7 +841,7 @@ func show_levels(start: int) -> void:
 	reveal_screen()
 
 func start_level(idx: int) -> void:
-	if idx<0 or idx>=levels.size(): return
+	if not is_level_unlocked(idx): return
 	cam.size = 8.3
 	dragging_from_inventory = false
 	level_index = idx
@@ -1274,6 +1335,7 @@ func show_hint() -> void:
 			return
 
 func win() -> void:
+	if mode!="play" or board==null or not board.complete(): return
 	mode = "win"
 	if not completed.has(level_index+1): completed.append(level_index+1)
 	save_progress()
@@ -1303,10 +1365,10 @@ func win() -> void:
 	premium_button(play_tray,Rect2(27,92,630,71),t(21),func(): DisplayServer.clipboard_set("Tidyvanta TV1-%02d" % (level_index+1)),"gold_button",t(14)+"  TV1-%02d" % (level_index+1),25)
 	toolbar_button(play_tray,Rect2(16,180,174,105),t(10),show_home,"home")
 	toolbar_button(play_tray,Rect2(202,180,174,105),t(23),func(): start_level(level_index),"reset")
-	premium_button(play_tray,Rect2(388,181,280,104),t(12) if level_index<11 else t(10),next_level,"gold_button","",32)
+	premium_button(play_tray,Rect2(388,181,280,104),t(12) if level_index<levels.size()-1 and is_level_unlocked(level_index+1) else t(10),next_level,"gold_button","",32)
 	fit_play_area.call_deferred()
 	finish_play_layout.call_deferred()
 
 func next_level() -> void:
-	if level_index < levels.size()-1: start_level(level_index+1)
+	if level_index < levels.size()-1 and is_level_unlocked(level_index+1): start_level(level_index+1)
 	else: show_home()

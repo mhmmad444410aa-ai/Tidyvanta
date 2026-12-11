@@ -128,18 +128,34 @@ func verify_room_levels(start: int) -> void:
 	var cards: Array[int] = []
 	for b in buttons:
 		if b.has_meta("level_card"):
-			cards.append(int(b.get_meta("level_card")))
+			var idx := int(b.get_meta("level_card"))
+			cards.append(idx)
+			check(b.disabled==not game.is_level_unlocked(idx),"Level button lock mismatch")
+			var caption: Label = b.get_node("ButtonVisual/LevelItemCount")
+			check(caption.text.begins_with(str(game.LEVEL_WORDS[game.locale][0])),"Wrong item-count label")
+			if b.disabled:
+				check(b.has_node("ButtonVisual/LevelLockIcon"),"Locked level icon missing")
+			else:
+				var launch: TextureRect = b.get_node("ButtonVisual/LevelPlayIcon")
+				check(launch.size.x>=70 and launch.size.y>=70,"Start icon too small")
 			check(b.size.x>=320 and b.size.y>=320,"Level card too small")
 			var visual: Control = b.get_node("ButtonVisual")
 			for child in visual.get_children():
 				if child is TextureRect:
 					check(child.texture!=null,"Level item art missing")
 	check(cards==[start,start+1,start+2,start+3],"Wrong room level cards: "+str(cards))
+	var count_label: Label = game.ui.find_child("RoomProgressNumber",true,false)
+	check(count_label!=null and count_label.text_direction==Control.TEXT_DIRECTION_LTR,"Progress numbers not LTR")
 
 func run() -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	game.locale = "en"
+	game.completed.clear()
+	game.save_progress()
+	check(game.is_level_unlocked(0),"First level must be open")
+	for idx in range(1,12):
+		check(not game.is_level_unlocked(idx),"Fresh save unlocked level "+str(idx+1))
 	game.show_home()
 	await settle()
 	verify_screen("home")
@@ -211,16 +227,23 @@ func run() -> void:
 	await click_button(find_button("Sound"+(" ✓" if game.sound_enabled else " ×")))
 	check(game.sound_enabled==old_sound,"Sound restore failed")
 	await click_button(find_button("Daily challenge"))
-	check(game.mode=="play","Daily action failed")
+	check(game.mode=="play" and game.level_index==0,"Daily challenge bypassed fresh-save locks")
 	game.show_home()
 	await settle()
 	await click_button(find_button("Drawer"))
 	verify_screen("levels")
 	verify_room_levels(0)
 	check(find_button("Level 01")!=null,"Room navigation failed")
+	await click_button(find_button("Level 02"))
+	check(game.mode=="home","Locked button started a puzzle")
+	game.start_level(4)
+	check(game.mode=="home","Direct entry bypassed campaign lock")
+	verify_screen("levels_locked")
 	await click_button(find_button("Level 01"))
 	check(game.mode=="play","Start level button did not navigate")
 	if game.mode=="play":
+		game.win()
+		check(game.mode=="play" and not game.is_level_unlocked(1),"Incomplete board unlocked next level")
 		verify_screen("play")
 		for item_button in game.inventory_buttons.values():
 			var thumb: TextureRect = item_button.get_node("RealItemPreview")
@@ -262,27 +285,42 @@ func run() -> void:
 		await settle()
 		check(game.mode=="win","Completion failed")
 		verify_screen("win")
-	for level_id in [4,8]:
-		game.start_level(level_id)
-		await settle()
-		verify_screen("room_%d" % level_id)
-		verify_large_board()
-		for witness in game.board.level.solution:
-			game.select_piece(int(witness.id))
-			game.rotated = witness.rot
-			game.place_at(Vector2i(int(witness.x),int(witness.y)))
-		await settle()
-		verify_screen("room_%d_complete" % level_id)
-		game.start_level(level_id)
-		await settle()
-		game.show_hint()
-		check(game.selected>=0,"Room hint failed")
+	check(game.is_level_unlocked(1) and not game.is_level_unlocked(2),"First win must unlock only stage two")
+	game.completed.clear()
+	game.load_progress()
+	check(game.completed.has(1) and game.is_level_unlocked(1) and not game.is_level_unlocked(2),"Progress did not survive save reload")
+	game.show_levels(0)
+	await settle()
+	verify_room_levels(0)
+	verify_screen("levels_after_first_win")
 	for level_id in range(12):
+		check(game.is_level_unlocked(level_id),"Sequential stage not unlocked")
 		game.start_level(level_id)
 		await settle()
 		verify_large_board()
 		if level_id in [3,7,11]:
 			verify_screen("large_level_%02d" % (level_id+1))
+		if level_id in [4,8]:
+			verify_screen("room_%d" % level_id)
+		game.show_hint()
+		check(game.selected>=0,"Room hint failed")
+		for witness in game.board.level.solution:
+			game.select_piece(int(witness.id))
+			game.rotated = witness.rot
+			game.place_at(Vector2i(int(witness.x),int(witness.y)))
+		await settle()
+		check(game.mode=="win" and game.completed.has(level_id+1),"Stage completion not saved")
+		if level_id<11:
+			check(game.is_level_unlocked(level_id+1),"Next level failed to unlock")
+		if level_id<10:
+			check(not game.is_level_unlocked(level_id+2),"Campaign unlocked a level too early")
+		if level_id in [4,8]:
+			verify_screen("room_%d_complete" % level_id)
+	check(game.completed.size()==12,"Full campaign progression failed")
+	game.completed.clear()
+	game.load_progress()
+	check(game.completed.size()==12,"Campaign completion not persisted")
+	print("Campaign locks: all 12 stages completed sequentially; replay and persistence verified")
 	for locale in ["ar","pt_BR","ru","tr"]:
 		game.locale = locale
 		game.show_home()
