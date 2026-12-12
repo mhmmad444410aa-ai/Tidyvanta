@@ -5,6 +5,11 @@ on:
       - '.github/workflows/deliver.yml'
       - 'docs/DOWNLOADS.md'
   workflow_dispatch:
+    inputs:
+      production_release:
+        description: 'Build a store candidate using the private release signing secrets'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -146,8 +151,8 @@ jobs:
               'package/unique_name="com.mhmmad.tidyvanta"': 'package/unique_name="com.mhmmad.tidyvanta.qa"',
               'package/name="Tidyvanta"': 'package/name="Tidyvanta QA"',
               'architectures/x86_64=false': 'architectures/x86_64=true',
-              'version/code=8': 'version/code=9',
-              'version/name="0.5.1"': 'version/name="0.5.2-qa"',
+              'version/code=10': 'version/code=11',
+              'version/name="1.0.0"': 'version/name="1.0.0-qa"',
           }
           for old, new in replacements.items():
               assert old in s, old
@@ -197,20 +202,55 @@ jobs:
             build/apk-badging.txt
             build/test-certificate.txt
           if-no-files-found: ignore
-      - name: Optional production signing
+      - name: Build store graphics from actual rendered screens
+        run: |
+          python3 -m pip install Pillow==11.3.0
+          python3 tools/prepare_store_assets.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tidyvanta-Store-kit
+          path: build/store/
+          if-no-files-found: error
+      - name: Production signing (explicit manual request only)
+        if: github.event_name == 'workflow_dispatch' && inputs.production_release
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEY_ALIAS }}
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.ANDROID_RELEASE_CERT_SHA256 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then echo 'Production signing not configured; test APK only.'; exit 0; fi
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Configure private production keystore}"
+          : "${GODOT_ANDROID_KEYSTORE_RELEASE_USER:?Configure key alias}"
+          : "${GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD:?Configure key password}"
+          : "${EXPECTED_CERT:?Configure expected SHA256 signing certificate}"
+          umask 077
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/release.keystore"
           trap 'rm -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          unset KEYSTORE_B64
           godot --headless --path . --export-release Android build/Tidyvanta-release.apk
           test -s build/Tidyvanta-release.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs build/Tidyvanta-release.apk | tee build/release-certificate.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs build/Tidyvanta-release.apk | tee build/release-certificate.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/Tidyvanta-release.apk > build/release-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='10' versionName='1.0.0'" build/release-badging.txt
+          grep -F "targetSdkVersion:'36'" build/release-badging.txt
+          grep -F "arm64-v8a" build/release-badging.txt
+          ! grep -F 'application-debuggable' build/release-badging.txt
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' build/release-certificate.txt)"
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr 'A-F' 'a-f')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]]
           sha256sum build/Tidyvanta-release.apk > build/release-checksum.sha256
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.production_release
+        with:
+          name: Tidyvanta-Production-candidate
+          path: |
+            build/Tidyvanta-release.apk
+            build/release-certificate.txt
+            build/release-badging.txt
+            build/release-checksum.sha256
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: Tidyvanta-Android

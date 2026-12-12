@@ -1,0 +1,37 @@
+{
+  "en": {
+    "name": "Tidyvanta: Organize 3D",
+    "short": "Fit real 3D objects into drawers, fridges and wardrobes.",
+    "description": "Make room for clever thinking. Arrange real 3D objects in three environments across 12 progressively challenging puzzles. Drag, rotate and fit each item into the available space. Unlock stages, earn stars, try the daily challenge and switch to Expert mode for a challenge without hints. Customize sound, vibration, shadows, motion, timer and drag assistance. Play offline in five languages.",
+    "keywords": "organization puzzle, sorting, spatial puzzle, 3D puzzle, drawer, fridge, wardrobe, logic, brain teaser",
+    "whats_new": "First release: 12 puzzles, three rooms, star ratings, Expert mode, ten settings and five languages."
+  },
+  "ar": {
+    "name": "تايديفانتا: ترتيب ثلاثي الأبعاد",
+    "short": "رتّب المجسمات ثلاثية الأبعاد داخل الأدراج والثلاجة والخزانة.",
+    "description": "اختبر ذكاءك المكاني في 12 لغزًا متدرج الصعوبة ضمن ثلاث غرف. اسحب القطع ودوّرها وضعها في المساحة المناسبة. افتح المراحل، واجمع النجوم، وجرّب تحدي اليوم ووضع الخبير دون تلميحات. خصّص الصوت والاهتزاز والظلال والمؤقت ومساعدة السحب. العب دون اتصال بالإنترنت بخمس لغات.",
+    "keywords": "ترتيب، ألغاز، ذكاء، ثلاثي الأبعاد، أدراج، ثلاجة، خزانة، تفكير",
+    "whats_new": "الإصدار الأول: 12 مرحلة وثلاث غرف ونجوم ووضع الخبير وعشرة إعدادات وخمس لغات."
+  },
+  "pt_BR": {
+    "name": "Tidyvanta: Organize 3D",
+    "short": "Encaixe objetos 3D em gavetas, geladeiras e armários.",
+    "description": "Organize objetos 3D em 12 desafios de dificuldade crescente. Arraste, gire e encaixe cada peça em três ambientes. Desbloqueie fases, ganhe estrelas, jogue o desafio diário e experimente o modo especialista sem dicas. Personalize som, vibração, sombras, movimento e assistência de arraste. Jogue offline em cinco idiomas.",
+    "keywords": "organização, quebra-cabeça 3D, encaixe, lógica, gaveta, geladeira, armário",
+    "whats_new": "Primeira versão: 12 fases, três ambientes, estrelas, modo especialista e cinco idiomas."
+  },
+  "ru": {
+    "name": "Tidyvanta: Порядок 3D",
+    "short": "Размещайте 3D-предметы в ящиках, холодильнике и шкафу.",
+    "description": "Решайте 12 пространственных головоломок с возрастающей сложностью. Перетаскивайте и поворачивайте объекты в трёх комнатах. Открывайте уровни, получайте звёзды и пробуйте ежедневное задание и режим эксперта без подсказок. Настраивайте звук, вибрацию, тени, движение и помощь при перетаскивании. Играйте офлайн на пяти языках.",
+    "keywords": "головоломка, сортировка, порядок, 3D, логика, ящик, холодильник, шкаф",
+    "whats_new": "Первый выпуск: 12 уровней, три комнаты, звёзды, режим эксперта и пять языков."
+  },
+  "tr": {
+    "name": "Tidyvanta: Düzenleme 3D",
+    "short": "3D nesneleri çekmecelere, buzdolabına ve dolaplara yerleştir.",
+    "description": "Üç farklı alanda giderek zorlaşan 12 bulmacayı çöz. Nesneleri sürükle, döndür ve doğru yere sığdır. Seviyeleri aç, yıldız kazan, günlük görevi ve ipucusuz uzman modunu dene. Ses, titreşim, gölgeler, hareket ve sürükleme yardımını özelleştir. Beş dilde çevrimdışı oyna.",
+    "keywords": "düzenleme, 3D bulmaca, yerleştirme, mantık, çekmece, buzdolabı, dolap",
+    "whats_new": "İlk sürüm: 12 seviye, üç alan, yıldızlar, uzman modu ve beş dil."
+  }
+}
