@@ -204,8 +204,23 @@ jobs:
           if-no-files-found: ignore
       - name: Build store graphics from actual rendered screens
         run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
           python3 -m pip install Pillow==11.3.0
           python3 tools/prepare_store_assets.py
+          ffprobe -v error -show_streams -show_format -of json build/store/silent-screenshot-promo.mp4 > build/store/promo-verification.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          d = json.loads(Path("build/store/promo-verification.json").read_text())
+          assert len(d["streams"]) == 1 and d["streams"][0]["codec_type"] == "video"
+          v = d["streams"][0]
+          assert (v["width"], v["height"]) == (720,1280)
+          assert 20 <= float(d["format"]["duration"]) <= 22
+          print("Silent promo verified: 720x1280, 21 seconds, no audio track")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: Tidyvanta-Store-kit
