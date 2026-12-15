@@ -27,6 +27,8 @@ var hint_node: Node3D
 var preview: Node3D
 var pieces: Dictionary = {}
 var mode := "home"
+var ads_bridge: Object
+var ad_next_pending := false
 var home_action_pending := false
 var locale := "en"
 var sound_enabled := true
@@ -183,6 +185,10 @@ func _ready() -> void:
 	audio.volume_db = linear_to_db(float(volume_percent)/100.0)-9.0
 	add_child(audio)
 	show_home()
+	if Engine.has_singleton("TidyvantaAds"):
+		ads_bridge = Engine.get_singleton("TidyvantaAds")
+		ads_bridge.connect("next_ready", _ad_next_ready)
+		ads_bridge.call("start", locale)
 
 func layout_ui() -> void:
 	if not is_instance_valid(ui):
@@ -321,6 +327,8 @@ func save_progress() -> void:
 		f.store_string(JSON.stringify({"locale":locale,"completed":completed,"sound":sound_enabled,"volume":volume_percent,"vibration":vibration_enabled,"shadows":shadows_enabled,"reduced_motion":reduced_motion,"timer":timer_enabled,"expert":expert_mode,"drag_assist":drag_assist,"placement_guide":placement_guide,"best_stars":best_stars}))
 
 func clear_ui() -> void:
+	ad_next_pending = false
+	if is_instance_valid(ads_bridge): ads_bridge.call("showBanner", false)
 	inventory_buttons.clear()
 	play_header = null
 	play_tray = null
@@ -780,6 +788,9 @@ func show_settings() -> void:
 	for value in best_stars.values(): total += clampi(int(value),0,3)
 	text_at(p,extra(0)+"  %d / %d" % [completed.size(),levels.size()],Rect2(20,774,632,50),27,INK)
 	text_at(p,sw(10)+"  %d / %d" % [total,levels.size()*3],Rect2(20,830,632,50),26,INK)
+	if is_instance_valid(ads_bridge):
+		var privacy_label: String = {"en":"Ad privacy","ar":"خصوصية الإعلانات","pt_BR":"Privacidade de anúncios","ru":"Реклама и данные","tr":"Reklam gizliliği"}[locale]
+		premium_button(p,Rect2(65,881,542,42),privacy_label,func(): ads_bridge.call("privacy",locale),"gold_button","",20)
 	premium_button(p,Rect2(65,925,542,96),t(10),show_home)
 	reveal_screen()
 
@@ -1727,7 +1738,15 @@ func win() -> void:
 	ui.add_child(celebration)
 	celebration.position = Vector2(360,290)
 	if not reduced_motion: motion_confetti.burst(celebration)
-	play_tray = plate(ui,Rect2(18,961+extra_height()*0.5,684,303))
+	var ad_reserve := 0.0
+	if is_instance_valid(ads_bridge):
+		var banner_px := float(ads_bridge.call("bannerHeightPx"))
+		var window_height := float(DisplayServer.window_get_size().y)
+		if banner_px > 0.0 and window_height > 0.0:
+			ad_reserve = ceilf(banner_px * get_viewport().get_visible_rect().size.y / window_height)
+		ads_bridge.call("stageCompleted")
+		if ad_reserve > 0.0: ads_bridge.call("showBanner",true)
+	play_tray = plate(ui,Rect2(18,961+extra_height()*0.5-ad_reserve,684,303))
 	play_tray.name = "WinTray"
 	text_at(play_tray,extra(0)+"  %02d / %02d" % [completed.size(),levels.size()],Rect2(14,8,656,42),27,INK)
 	make_progress(play_tray,Rect2(73,57,538,24),levels.size(),completed.size())
@@ -1739,5 +1758,18 @@ func win() -> void:
 	finish_play_layout.call_deferred()
 
 func next_level() -> void:
+	if is_instance_valid(ads_bridge) and mode=="win":
+		if ad_next_pending: return
+		ad_next_pending = true
+		ads_bridge.call("requestNext")
+		return
+	_advance_level()
+
+func _ad_next_ready() -> void:
+	if ad_next_pending and mode=="win":
+		ad_next_pending = false
+		_advance_level()
+
+func _advance_level() -> void:
 	if level_index < levels.size()-1 and is_level_unlocked(level_index+1): start_level(level_index+1)
 	else: show_home()

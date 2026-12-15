@@ -133,6 +133,15 @@ jobs:
             data/premium_materials.json
             assets/premium/items/
           if-no-files-found: ignore
+      - name: Install Gradle template and native Petal Ads bridge
+        run: |
+          set -euo pipefail
+          mkdir -p android/build
+          unzip -q "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip" -d android/build
+          printf '%s.stable\n' "$GODOT_VERSION" > android/.build_version
+          touch android/build/.gdignore
+          chmod +x android/build/gradlew
+          python3 tools/install_native_ads.py
       - name: Export test APK (debug signed, not for stores)
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
@@ -151,8 +160,8 @@ jobs:
               'package/unique_name="com.mhmmad.tidyvanta"': 'package/unique_name="com.mhmmad.tidyvanta.qa"',
               'package/name="Tidyvanta"': 'package/name="Tidyvanta QA"',
               'architectures/x86_64=false': 'architectures/x86_64=true',
-              'version/code=10': 'version/code=11',
-              'version/name="1.0.0"': 'version/name="1.0.0-qa"',
+              'version/code=12': 'version/code=13',
+              'version/name="1.0.1"': 'version/name="1.0.1-qa"',
           }
           for old, new in replacements.items():
               assert old in s, old
@@ -175,6 +184,7 @@ jobs:
               for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
                   assert "lib/" + abi + "/libgodot_android.so" in z.namelist(), abi
           PY
+          python3 tools/verify_ads_apk.py build/Tidyvanta-test.apk
           sha256sum build/Tidyvanta-test.apk > build/test-checksum.sha256
           python3 -c 'import os; n=os.path.getsize("build/Tidyvanta-test.apk"); print("Actual APK size: %.2f MB" % (n/1000000)); open("build/apk-size.txt","w").write(str(n)+" bytes\\n"); print("100 MB target:", "met" if n>=100000000 else "not met")'
       - name: Enable hardware acceleration for Android emulator
@@ -247,7 +257,7 @@ jobs:
           "$bt/zipalign" -P 16 -f 4 "$RUNNER_TEMP/Tidyvanta-unsigned-raw.apk" offline-release/Tidyvanta-UNSIGNED.apk
           "$bt/zipalign" -c -P 16 4 offline-release/Tidyvanta-UNSIGNED.apk
           "$bt/aapt" dump badging offline-release/Tidyvanta-UNSIGNED.apk > offline-release/unsigned-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='10' versionName='1.0.0'" offline-release/unsigned-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='12' versionName='1.0.1'" offline-release/unsigned-badging.txt
           grep -F "targetSdkVersion:'36'" offline-release/unsigned-badging.txt
           grep -F "arm64-v8a" offline-release/unsigned-badging.txt
           ! grep -F 'application-debuggable' offline-release/unsigned-badging.txt
@@ -261,6 +271,7 @@ jobs:
                   assert "lib/" + abi + "/libgodot_android.so" in z.namelist(), abi
               assert "lib/x86_64/libgodot_android.so" not in z.namelist()
           PY
+          python3 tools/verify_ads_apk.py offline-release/Tidyvanta-UNSIGNED.apk
           cp "$bt/lib/apksigner.jar" offline-release/apksigner.jar
           java -jar offline-release/apksigner.jar version
           (cd offline-release && sha256sum Tidyvanta-UNSIGNED.apk apksigner.jar > SHA256SUMS)
@@ -268,7 +279,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' || !inputs.production_release
         with:
-          name: Tidyvanta-offline-signing-input
+          name: Tidyvanta-Ads-signing-input
           path: offline-release/
           if-no-files-found: error
       - name: Production signing (explicit manual request only)
@@ -293,7 +304,7 @@ jobs:
           test -s build/Tidyvanta-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs build/Tidyvanta-release.apk | tee build/release-certificate.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/Tidyvanta-release.apk > build/release-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='10' versionName='1.0.0'" build/release-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='12' versionName='1.0.1'" build/release-badging.txt
           grep -F "targetSdkVersion:'36'" build/release-badging.txt
           grep -F "arm64-v8a" build/release-badging.txt
           ! grep -F 'application-debuggable' build/release-badging.txt
