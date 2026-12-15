@@ -226,6 +226,51 @@ jobs:
           name: Tidyvanta-Store-kit
           path: build/store/
           if-no-files-found: error
+      # Production source artifact contains no private signing material.
+      - name: Export aligned unsigned production APK for offline signing
+        if: github.event_name == 'push' || !inputs.production_release
+        run: |
+          set -euo pipefail
+          mkdir -p offline-release
+          cp export_presets.cfg "$RUNNER_TEMP/tidyvanta-offline-presets.cfg"
+          trap 'cp "$RUNNER_TEMP/tidyvanta-offline-presets.cfg" export_presets.cfg' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("export_presets.cfg")
+          s = p.read_text()
+          assert 'package/signed=true' in s
+          p.write_text(s.replace('package/signed=true','package/signed=false'))
+          PY
+          godot --headless --path . --export-release Android "$RUNNER_TEMP/Tidyvanta-unsigned-raw.apk"
+          test -s "$RUNNER_TEMP/Tidyvanta-unsigned-raw.apk"
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/zipalign" -P 16 -f 4 "$RUNNER_TEMP/Tidyvanta-unsigned-raw.apk" offline-release/Tidyvanta-UNSIGNED.apk
+          "$bt/zipalign" -c -P 16 4 offline-release/Tidyvanta-UNSIGNED.apk
+          "$bt/aapt" dump badging offline-release/Tidyvanta-UNSIGNED.apk > offline-release/unsigned-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='10' versionName='1.0.0'" offline-release/unsigned-badging.txt
+          grep -F "targetSdkVersion:'36'" offline-release/unsigned-badging.txt
+          grep -F "arm64-v8a" offline-release/unsigned-badging.txt
+          ! grep -F 'application-debuggable' offline-release/unsigned-badging.txt
+          if "$bt/apksigner" verify offline-release/Tidyvanta-UNSIGNED.apk; then echo "Unexpected signature"; exit 1; fi
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("offline-release/Tidyvanta-UNSIGNED.apk") as z:
+              assert z.testzip() is None
+              assert len(z.namelist()) == len(set(z.namelist()))
+              for abi in ("arm64-v8a", "armeabi-v7a"):
+                  assert "lib/" + abi + "/libgodot_android.so" in z.namelist(), abi
+              assert "lib/x86_64/libgodot_android.so" not in z.namelist()
+          PY
+          cp "$bt/lib/apksigner.jar" offline-release/apksigner.jar
+          java -jar offline-release/apksigner.jar version
+          (cd offline-release && sha256sum Tidyvanta-UNSIGNED.apk apksigner.jar > SHA256SUMS)
+          printf '%s\n' 'UNSIGNED intermediate. Do not install, submit, or distribute as a release.' > offline-release/NOT-FOR-STORE.txt
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' || !inputs.production_release
+        with:
+          name: Tidyvanta-offline-signing-input
+          path: offline-release/
+          if-no-files-found: error
       - name: Production signing (explicit manual request only)
         if: github.event_name == 'workflow_dispatch' && inputs.production_release
         env:
