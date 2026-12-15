@@ -161,6 +161,7 @@ jobs:
               'package/name="Tidyvanta"': 'package/name="Tidyvanta QA"',
               'architectures/x86_64=false': 'architectures/x86_64=true',
               'architectures/arm64-v8a=true': 'architectures/arm64-v8a=false',
+              'architectures/armeabi-v7a=true': 'architectures/armeabi-v7a=false',
               'version/code=16': 'version/code=17',
               'version/name="1.0.2"': 'version/name="1.0.2-qa"',
           }
@@ -270,11 +271,11 @@ jobs:
               assert z.testzip() is None
               assert len(z.namelist()) == len(set(z.namelist()))
               assert "lib/arm64-v8a/libgodot_android.so" in z.namelist()
-              assert "lib/armeabi-v7a/libgodot_android.so" not in z.namelist()
+              assert "lib/armeabi-v7a/libgodot_android.so" in z.namelist()
               assert "lib/x86_64/libgodot_android.so" not in z.namelist()
           PY
           python3 tools/verify_ads_apk.py offline-release/Tidyvanta-UNSIGNED.apk
-          python3 tools/apk_size_audit.py offline-release/Tidyvanta-UNSIGNED.apk offline-release/size-audit.json --limit-mb 300
+          python3 tools/apk_size_audit.py offline-release/Tidyvanta-UNSIGNED.apk offline-release/size-audit.json --limit-mb 350 --target-min-mb 300
           cp "$bt/lib/apksigner.jar" offline-release/apksigner.jar
           java -jar offline-release/apksigner.jar version
           (cd offline-release && sha256sum Tidyvanta-UNSIGNED.apk apksigner.jar > SHA256SUMS)
@@ -314,6 +315,8 @@ jobs:
           actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' build/release-certificate.txt)"
           expected="$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr 'A-F' 'a-f')"
           [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]]
+          python3 tools/verify_ads_apk.py build/Tidyvanta-release.apk
+          python3 tools/apk_size_audit.py build/Tidyvanta-release.apk build/release-size.json --limit-mb 350 --target-min-mb 300
           sha256sum build/Tidyvanta-release.apk > build/release-checksum.sha256
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.production_release
@@ -324,6 +327,7 @@ jobs:
             build/release-certificate.txt
             build/release-badging.txt
             build/release-checksum.sha256
+            build/release-size.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:

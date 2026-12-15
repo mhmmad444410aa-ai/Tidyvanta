@@ -93,7 +93,10 @@ jobs:
           "$BUILD_TOOLS/aapt" dump xmltree release/Tidyvanta-release.apk AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -F 'org.godotengine.plugin.v2.TidyvantaAds' "$RUNNER_TEMP/manifest.txt"
           python3 -m zipfile -t release/Tidyvanta-release.apk
-          test "$(stat -c %s release/Tidyvanta-release.apk)" -lt 300000000
+          bytes="$(stat -c %s release/Tidyvanta-release.apk)"
+          test "$bytes" -le 350000000
+          if [ "$bytes" -lt 300000000 ]; then echo "::warning::Signed APK is smaller than the target range; inspect visual evidence, do not pad."; fi
+          printf '%s bytes\n' "$bytes" > release/signed-apk-size.txt
           cp input/size-audit.json release/size-audit.json
           (cd release && sha256sum Tidyvanta-release.apk > Tidyvanta-release.apk.sha256)
           echo 'Production signature, package, version, alignment and ZIP integrity verified.'
@@ -105,7 +108,7 @@ jobs:
             gh release download "$RELEASE_TAG" --repo "$REPO" --pattern Tidyvanta-release.apk.sha256 --dir existing
             cmp existing/Tidyvanta-release.apk.sha256 release/Tidyvanta-release.apk.sha256
           else
-            gh release create "$RELEASE_TAG" release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Tidyvanta 1.0.2 (16) — signed production candidate' --notes 'Original ARM production package, signed with the owner release key; verified V2/V3 signature, package and ZIP alignment. Physical phone test and AppGallery acceptance remain pending. ARM64 only; includes non-personalised Petal Ads automatically where permitted, regional privacy consent only when needed; real-device advertising and store approval still pending.'
+            gh release create "$RELEASE_TAG" release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Tidyvanta 1.0.2 (16) — signed production candidate' --notes 'Original ARM production package, signed with the owner release key; verified V2/V3 signature, package and ZIP alignment. Physical phone test and AppGallery acceptance remain pending. ARM64 and ARMv7; includes non-personalised Petal Ads automatically where permitted, regional privacy consent only when needed; real-device advertising and store approval still pending.'
           fi
           gh release view "$RELEASE_TAG" --repo "$REPO" --json url,assets
           echo "[Download production APK](https://github.com/$REPO/releases/download/$RELEASE_TAG/Tidyvanta-release.apk)" >> "$GITHUB_STEP_SUMMARY"

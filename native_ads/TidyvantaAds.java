@@ -17,7 +17,10 @@ import com.huawei.hms.ads.InterstitialAd;
 import com.huawei.hms.ads.NonPersonalizedAd;
 import com.huawei.hms.ads.RequestOptions;
 import com.huawei.hms.ads.banner.BannerView;
-import com.huawei.hms.ads.consent.*;
+import com.huawei.hms.ads.consent.inter.Consent;
+import com.huawei.hms.ads.consent.inter.ConsentUpdateListener;
+import com.huawei.hms.ads.consent.constant.ConsentStatus;
+import com.huawei.hms.ads.consent.bean.AdProvider;
 import java.util.List;
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
@@ -80,9 +83,8 @@ public final class TidyvantaAds extends GodotPlugin {
                     ui(() -> {
                         privacyRequired = needed;
                         providers = adProviders == null ? Collections.emptyList() : adProviders;
-                        if (prefs().contains("adult_consent")) {
-                            allowed = prefs().getBoolean("adult_consent", false);
-                            if (allowed) initialize();
+                        if (prefs().contains("adult_consent") && !prefs().getBoolean("adult_consent", false)) {
+                            allowed = false; // Respect explicit previous refusal.
                         } else if (!needed || status == ConsentStatus.PERSONALIZED || status == ConsentStatus.NON_PERSONALIZED) {
                             allowed = true; initialize();
                         } else openChoice();
@@ -116,8 +118,14 @@ public final class TidyvantaAds extends GodotPlugin {
     private void setConsent(boolean yes) {
         prefs().edit().putBoolean("adult_consent", yes).apply();
         allowed = yes;
-        if (yes) initialize();
-        else { wantsBanner = false; removeBanner(); interstitial = null; }
+        if (yes) {
+            Consent.getInstance(getActivity().getApplicationContext()).setConsentStatus(ConsentStatus.NON_PERSONALIZED);
+            initialize();
+        }
+        else {
+            Consent.getInstance(getActivity().getApplicationContext()).setConsentStatus(ConsentStatus.UNKNOWN);
+            wantsBanner = false; removeBanner(); interstitial = null;
+        }
     }
     private void initialize() {
         if (!allowed) return;
