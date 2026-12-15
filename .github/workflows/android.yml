@@ -160,8 +160,9 @@ jobs:
               'package/unique_name="com.mhmmad.tidyvanta"': 'package/unique_name="com.mhmmad.tidyvanta.qa"',
               'package/name="Tidyvanta"': 'package/name="Tidyvanta QA"',
               'architectures/x86_64=false': 'architectures/x86_64=true',
-              'version/code=14': 'version/code=15',
-              'version/name="1.0.1"': 'version/name="1.0.1-qa"',
+              'architectures/arm64-v8a=true': 'architectures/arm64-v8a=false',
+              'version/code=16': 'version/code=17',
+              'version/name="1.0.2"': 'version/name="1.0.2-qa"',
           }
           for old, new in replacements.items():
               assert old in s, old
@@ -175,18 +176,19 @@ jobs:
           cat build/apk-badging.txt
           grep -F "package: name='com.mhmmad.tidyvanta.qa'" build/apk-badging.txt
           grep -F "x86_64" build/apk-badging.txt
-          grep -F "arm64-v8a" build/apk-badging.txt
+          ! grep -F "arm64-v8a" build/apk-badging.txt
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile("build/Tidyvanta-test.apk") as z:
               assert z.testzip() is None, "APK ZIP checksum failure"
               assert len(z.namelist()) == len(set(z.namelist())), "Duplicate APK entries"
-              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
-                  assert "lib/" + abi + "/libgodot_android.so" in z.namelist(), abi
+              assert "lib/x86_64/libgodot_android.so" in z.namelist()
+              assert "lib/arm64-v8a/libgodot_android.so" not in z.namelist()
+              assert "lib/armeabi-v7a/libgodot_android.so" not in z.namelist()
           PY
           python3 tools/verify_ads_apk.py build/Tidyvanta-test.apk
           sha256sum build/Tidyvanta-test.apk > build/test-checksum.sha256
-          python3 -c 'import os; n=os.path.getsize("build/Tidyvanta-test.apk"); print("Actual APK size: %.2f MB" % (n/1000000)); open("build/apk-size.txt","w").write(str(n)+" bytes\\n"); print("100 MB target:", "met" if n>=100000000 else "not met")'
+          python3 tools/apk_size_audit.py build/Tidyvanta-test.apk build/qa-size.json
       - name: Enable hardware acceleration for Android emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -257,7 +259,7 @@ jobs:
           "$bt/zipalign" -P 16 -f 4 "$RUNNER_TEMP/Tidyvanta-unsigned-raw.apk" offline-release/Tidyvanta-UNSIGNED.apk
           "$bt/zipalign" -c -P 16 4 offline-release/Tidyvanta-UNSIGNED.apk
           "$bt/aapt" dump badging offline-release/Tidyvanta-UNSIGNED.apk > offline-release/unsigned-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='14' versionName='1.0.1'" offline-release/unsigned-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='16' versionName='1.0.2'" offline-release/unsigned-badging.txt
           grep -F "targetSdkVersion:'36'" offline-release/unsigned-badging.txt
           grep -F "arm64-v8a" offline-release/unsigned-badging.txt
           ! grep -F 'application-debuggable' offline-release/unsigned-badging.txt
@@ -267,11 +269,12 @@ jobs:
           with zipfile.ZipFile("offline-release/Tidyvanta-UNSIGNED.apk") as z:
               assert z.testzip() is None
               assert len(z.namelist()) == len(set(z.namelist()))
-              for abi in ("arm64-v8a", "armeabi-v7a"):
-                  assert "lib/" + abi + "/libgodot_android.so" in z.namelist(), abi
+              assert "lib/arm64-v8a/libgodot_android.so" in z.namelist()
+              assert "lib/armeabi-v7a/libgodot_android.so" not in z.namelist()
               assert "lib/x86_64/libgodot_android.so" not in z.namelist()
           PY
           python3 tools/verify_ads_apk.py offline-release/Tidyvanta-UNSIGNED.apk
+          python3 tools/apk_size_audit.py offline-release/Tidyvanta-UNSIGNED.apk offline-release/size-audit.json --limit-mb 300
           cp "$bt/lib/apksigner.jar" offline-release/apksigner.jar
           java -jar offline-release/apksigner.jar version
           (cd offline-release && sha256sum Tidyvanta-UNSIGNED.apk apksigner.jar > SHA256SUMS)
@@ -304,7 +307,7 @@ jobs:
           test -s build/Tidyvanta-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs build/Tidyvanta-release.apk | tee build/release-certificate.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/Tidyvanta-release.apk > build/release-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='14' versionName='1.0.1'" build/release-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='16' versionName='1.0.2'" build/release-badging.txt
           grep -F "targetSdkVersion:'36'" build/release-badging.txt
           grep -F "arm64-v8a" build/release-badging.txt
           ! grep -F 'application-debuggable' build/release-badging.txt
@@ -324,6 +327,10 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Tidyvanta-Android
-          path: build/
+          name: Tidyvanta-Android-QA-x86-emulator-only
+          path: |
+            build/Tidyvanta-test.apk
+            build/qa-size.json
+            build/test-checksum.sha256
+            build/test-certificate.txt
           if-no-files-found: error

@@ -10,7 +10,10 @@ assert "com.android.application" in s
 s += '''
 // Tidyvanta native advertising bridge; official Petal Ads Maven dependency.
 allprojects { repositories { maven { url "https://developer.huawei.com/repo/" } } }
-dependencies { implementation "com.huawei.hms:ads-prime:3.4.91.300" }
+dependencies {
+    implementation "com.huawei.hms:ads-prime:3.4.91.300"
+    implementation "com.huawei.hms:ads-consent:3.4.91.300"
+}
 android { sourceSets { main.java.srcDir "tidyvanta_ads_src" } }
 '''
 gradle.write_text(s)

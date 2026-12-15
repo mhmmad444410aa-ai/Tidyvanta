@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: 'Successful 1.0.1 Android build run ID'
+        description: 'Successful 1.0.2 Android build run ID'
         required: true
 permissions:
   actions: read
   contents: write
 concurrency:
-  group: tidyvanta-production-1.0.0-10
+  group: tidyvanta-production-1.0.2-16
   cancel-in-progress: false
 jobs:
   sign:
@@ -24,7 +24,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
-      RELEASE_TAG: production-1.0.1-build-14
+      RELEASE_TAG: production-1.0.2-build-16
     steps:
       - uses: actions/setup-java@v4
         with:
@@ -86,13 +86,15 @@ jobs:
           cp "$RUNNER_TEMP/verification.txt" release/release-certificate.txt
           "$BUILD_TOOLS/zipalign" -c -P 16 4 release/Tidyvanta-release.apk
           "$BUILD_TOOLS/aapt" dump badging release/Tidyvanta-release.apk > release/release-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='14' versionName='1.0.1'" release/release-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='16' versionName='1.0.2'" release/release-badging.txt
           grep -F "targetSdkVersion:'36'" release/release-badging.txt
           grep -F "arm64-v8a" release/release-badging.txt
           ! grep -F 'application-debuggable' release/release-badging.txt
           "$BUILD_TOOLS/aapt" dump xmltree release/Tidyvanta-release.apk AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -F 'org.godotengine.plugin.v2.TidyvantaAds' "$RUNNER_TEMP/manifest.txt"
           python3 -m zipfile -t release/Tidyvanta-release.apk
+          test "$(stat -c %s release/Tidyvanta-release.apk)" -lt 300000000
+          cp input/size-audit.json release/size-audit.json
           (cd release && sha256sum Tidyvanta-release.apk > Tidyvanta-release.apk.sha256)
           echo 'Production signature, package, version, alignment and ZIP integrity verified.'
       - name: Publish immutable versioned candidate
@@ -103,7 +105,7 @@ jobs:
             gh release download "$RELEASE_TAG" --repo "$REPO" --pattern Tidyvanta-release.apk.sha256 --dir existing
             cmp existing/Tidyvanta-release.apk.sha256 release/Tidyvanta-release.apk.sha256
           else
-            gh release create "$RELEASE_TAG" release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Tidyvanta 1.0.1 (14) — signed production candidate' --notes 'Original ARM production package, signed with the owner release key; verified V2/V3 signature, package and ZIP alignment. Physical phone test and AppGallery acceptance remain pending. Includes native Petal Ads with non-personalised requests after adult consent; real-device advertising and store approval still pending.'
+            gh release create "$RELEASE_TAG" release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Tidyvanta 1.0.2 (16) — signed production candidate' --notes 'Original ARM production package, signed with the owner release key; verified V2/V3 signature, package and ZIP alignment. Physical phone test and AppGallery acceptance remain pending. ARM64 only; includes non-personalised Petal Ads automatically where permitted, regional privacy consent only when needed; real-device advertising and store approval still pending.'
           fi
           gh release view "$RELEASE_TAG" --repo "$REPO" --json url,assets
           echo "[Download production APK](https://github.com/$REPO/releases/download/$RELEASE_TAG/Tidyvanta-release.apk)" >> "$GITHUB_STEP_SUMMARY"

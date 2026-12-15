@@ -17,6 +17,8 @@ import com.huawei.hms.ads.InterstitialAd;
 import com.huawei.hms.ads.NonPersonalizedAd;
 import com.huawei.hms.ads.RequestOptions;
 import com.huawei.hms.ads.banner.BannerView;
+import com.huawei.hms.ads.consent.*;
+import java.util.List;
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
 import org.godotengine.godot.plugin.SignalInfo;
@@ -35,6 +37,9 @@ public final class TidyvantaAds extends GodotPlugin {
     private InterstitialAd interstitial;
     private AlertDialog consentDialog;
     private volatile boolean allowed = false;
+    private volatile boolean privacyRequired = false;
+    private boolean consentCheckStarted;
+    private List<AdProvider> providers = Collections.emptyList();
     private boolean initialized, destroyed, resumed = true, wantsBanner, waitingNext;
     private int stages;
     private long lastShown = SystemClock.elapsedRealtime();
@@ -66,26 +71,45 @@ public final class TidyvantaAds extends GodotPlugin {
     @UsedByGodot public void start(String locale) {
         ui(() -> {
             language = locale;
-            allowed = prefs().getBoolean("adult_consent", false);
+            if (consentCheckStarted) return;
+            consentCheckStarted = true;
             Log.i(TAG, "Bridge ready; test mode=" + qa());
-            if (allowed) initialize();
-            else if (!prefs().contains("adult_consent")) openChoice();
+            if (qa()) { allowed = true; initialize(); return; }
+            Consent.getInstance(getActivity().getApplicationContext()).requestConsentUpdate(new ConsentUpdateListener() {
+                @Override public void onSuccess(ConsentStatus status, boolean needed, List<AdProvider> adProviders) {
+                    ui(() -> {
+                        privacyRequired = needed;
+                        providers = adProviders == null ? Collections.emptyList() : adProviders;
+                        if (prefs().contains("adult_consent")) {
+                            allowed = prefs().getBoolean("adult_consent", false);
+                            if (allowed) initialize();
+                        } else if (!needed || status == ConsentStatus.PERSONALIZED || status == ConsentStatus.NON_PERSONALIZED) {
+                            allowed = true; initialize();
+                        } else openChoice();
+                    });
+                }
+                @Override public void onFail(String errorDescription) {
+                    // No unverified consent: game stays playable; retry next launch.
+                    Log.w(TAG, "Consent region check unavailable; advertising deferred");
+                }
+            });
         });
     }
-    @UsedByGodot public void privacy(String locale) { ui(() -> { language = locale; openChoice(); }); }
+    @UsedByGodot public boolean privacyRequired() { return privacyRequired; }
+    @UsedByGodot public void privacy(String locale) { ui(() -> { language = locale; if (privacyRequired) openChoice(); }); }
     private void openChoice() {
-        if (consentDialog != null && consentDialog.isShowing()) return;
+        if (!privacyRequired || (consentDialog != null && consentDialog.isShowing())) return;
         Activity a = getActivity();
         consentDialog = new AlertDialog.Builder(a)
-            .setTitle(tr("Advertising privacy","خصوصية الإعلانات","Privacidade de anúncios","Конфиденциальность рекламы","Reklam gizliliği"))
+            .setTitle(tr("Privacy consent","موافقة الخصوصية","Consentimento de privacidade","Согласие на обработку данных","Gizlilik onayı"))
             .setMessage(tr(
-                "Petal Ads may process device identifiers, network and ad interaction information to deliver non-personalised ads. Only adults who agree may permit this. If you are under 18 or do not agree, choose Continue without ads. The full game works either way. You can change your choice in Settings.",
-                "قد تعالج Petal Ads معرّفات الجهاز ومعلومات الشبكة والتفاعل مع الإعلان لعرض إعلانات غير مخصصة. لا تسمح بذلك إلا إذا كنت بالغًا وموافقًا. إذا كنت دون 18 عامًا أو لا توافق، اختر المتابعة دون إعلانات. اللعبة كاملة في الحالتين ويمكن تغيير الاختيار من الإعدادات.",
-                "A Petal Ads pode tratar identificadores do dispositivo, rede e interações para anúncios não personalizados. Permita apenas se você for adulto e concordar. Menores de 18 anos ou quem não concordar devem continuar sem anúncios. O jogo completo funciona nos dois casos. Altere a escolha nas configurações.",
-                "Petal Ads может обрабатывать идентификаторы устройства, данные сети и взаимодействий для неперсонализированной рекламы. Разрешайте только если вы совершеннолетний и согласны. До 18 лет или при несогласии продолжайте без рекламы. Вся игра доступна в обоих случаях. Выбор можно изменить в настройках.",
-                "Petal Ads kişiselleştirilmemiş reklamlar için cihaz tanımlayıcılarını, ağ ve etkileşim verilerini işleyebilir. Yalnızca yetişkinseniz ve kabul ediyorsanız izin verin. 18 yaş altındaysanız veya kabul etmiyorsanız reklamsız devam edin. Oyun her iki durumda da çalışır. Ayarlardan değiştirebilirsiniz."))
+                "Petal Ads may process device identifiers, network and ad interaction information to deliver non-personalised ads. Only adults who agree may permit this. If you are under 18 or do not agree, decline data processing. You can change consent in Settings.",
+                "قد تعالج Petal Ads معرّفات الجهاز ومعلومات الشبكة والتفاعل مع الإعلان لعرض إعلانات غير مخصصة. لا تسمح بذلك إلا إذا كنت بالغًا وموافقًا. إذا كنت دون 18 عامًا أو لا توافق، ارفض معالجة البيانات. يمكنك تغيير الموافقة من الإعدادات.",
+                "A Petal Ads pode tratar identificadores do dispositivo, rede e interações para anúncios não personalizados. Permita apenas se você for adulto e concordar. Menores de 18 anos ou quem não concordar devem recusar o tratamento de dados. Altere o consentimento nas configurações.",
+                "Petal Ads может обрабатывать идентификаторы устройства, данные сети и взаимодействий для неперсонализированной рекламы. Разрешайте только если вы совершеннолетний и согласны. До 18 лет или при несогласии откажитесь от обработки данных. Согласие можно изменить в настройках.",
+                "Petal Ads kişiselleştirilmemiş reklamlar için cihaz tanımlayıcılarını, ağ ve etkileşim verilerini işleyebilir. Yalnızca yetişkinseniz ve kabul ediyorsanız izin verin. 18 yaş altındaysanız veya kabul etmiyorsanız veri işlemeyi reddedin. Onayı ayarlardan değiştirebilirsiniz."))
             .setPositiveButton(tr("Adult, I agree","أنا بالغ وأوافق","Sou adulto e aceito","Мне 18+, согласен","Yetişkinim, kabul"), (d,w) -> setConsent(true))
-            .setNegativeButton(tr("Continue without ads","متابعة دون إعلانات","Continuar sem anúncios","Без рекламы","Reklamsız devam"), (d,w) -> setConsent(false))
+            .setNegativeButton(tr("Decline","رفض","Recusar","Отклонить","Reddet"), (d,w) -> setConsent(false))
             .setOnCancelListener(d -> setConsent(false)).create();
         consentDialog.show();
     }
@@ -100,12 +124,15 @@ public final class TidyvantaAds extends GodotPlugin {
         if (!initialized) {
             HwAds.setRequestOptions(new RequestOptions.Builder()
                 .setNonPersonalizedAd(NonPersonalizedAd.ALLOW_NON_PERSONALIZED)
+                .setTagForChildProtection(1)
+                .setTagForUnderAgeOfPromise(1)
                 .setRequestLocation(false).build());
             HwAds.init(getActivity().getApplicationContext());
             initialized = true;
             Log.i(TAG, "Petal Ads initialized with non-personalised request options");
         }
         preload();
+        if (wantsBanner) createBanner();
     }
     @UsedByGodot public int bannerHeightPx() {
         Activity a = getActivity();

@@ -791,8 +791,8 @@ func show_settings() -> void:
 	for value in best_stars.values(): total += clampi(int(value),0,3)
 	text_at(p,extra(0)+"  %d / %d" % [completed.size(),levels.size()],Rect2(20,774,632,50),27,INK)
 	text_at(p,sw(10)+"  %d / %d" % [total,levels.size()*3],Rect2(20,830,632,50),26,INK)
-	if is_instance_valid(ads_bridge):
-		var privacy_label: String = {"en":"Ad privacy","ar":"خصوصية الإعلانات","pt_BR":"Privacidade de anúncios","ru":"Реклама и данные","tr":"Reklam gizliliği"}[locale]
+	if is_instance_valid(ads_bridge) and bool(ads_bridge.call("privacyRequired")):
+		var privacy_label: String = {"en":"Privacy consent","ar":"موافقة الخصوصية","pt_BR":"Consentimento de privacidade","ru":"Конфиденциальность","tr":"Gizlilik onayı"}[locale]
 		premium_button(p,Rect2(65,881,542,42),privacy_label,func(): ads_bridge.call("privacy",locale),"gold_button","",20)
 	premium_button(p,Rect2(65,925,542,96),t(10),show_home)
 	reveal_screen()
