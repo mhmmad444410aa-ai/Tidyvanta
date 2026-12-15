@@ -1,0 +1,100 @@
+name: Sign and publish Tidyvanta production candidate
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/production-delivery.yml'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: tidyvanta-production-1.0.0-10
+  cancel-in-progress: false
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SOURCE_RUN: '49479570730'
+      SOURCE_SHA: '504cecf0cc11dff42d8a3e754e26bf0ea7804ce4'
+      RELEASE_TAG: 'production-1.0.0-build-10'
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Retrieve verified original production build
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/$SOURCE_RUN" > run.json
+          jq -e --arg repo "$REPO" --arg sha "$SOURCE_SHA" '.conclusion == "success" and .head_branch == "main" and .head_repository.full_name == $repo and .head_sha == $sha and .path == ".github/workflows/android.yml"' run.json >/dev/null
+          gh run download "$SOURCE_RUN" --repo "$REPO" --name Tidyvanta-offline-signing-input --dir input
+          (cd input && sha256sum -c SHA256SUMS)
+          test -s input/Tidyvanta-UNSIGNED.apk
+          test -s input/apksigner.jar
+      - name: Prepare Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          bt="$sdk/build-tools/36.0.0"
+          if [ ! -x "$bt/aapt" ]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" 'build-tools;36.0.0'
+          fi
+          test -x "$bt/aapt"
+          test -x "$bt/zipalign"
+          echo "BUILD_TOOLS=$bt" >> "$GITHUB_ENV"
+      - name: Sign privately and verify production identity
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Missing ANDROID_KEYSTORE_BASE64}"
+          : "${KEY_ALIAS:?Missing ANDROID_KEY_ALIAS}"
+          : "${KEY_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD}"
+          : "${EXPECTED_CERT:?Missing ANDROID_RELEASE_CERT_SHA256}"
+          umask 077
+          ks="$(mktemp "$RUNNER_TEMP/tidyvanta-keystore.XXXXXX")"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+          unset KEYSTORE_B64
+          mkdir -p release
+          "$BUILD_TOOLS/zipalign" -c -P 16 4 input/Tidyvanta-UNSIGNED.apk
+          java -jar input/apksigner.jar sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out release/Tidyvanta-release.apk input/Tidyvanta-UNSIGNED.apk
+          unset KEY_PASSWORD
+          java -jar input/apksigner.jar verify --verbose --print-certs release/Tidyvanta-release.apk > "$RUNNER_TEMP/verification.txt"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/verification.txt")"
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr 'A-F' 'a-f')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]]
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/verification.txt"
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' "$RUNNER_TEMP/verification.txt"
+          cp "$RUNNER_TEMP/verification.txt" release/release-certificate.txt
+          "$BUILD_TOOLS/zipalign" -c -P 16 4 release/Tidyvanta-release.apk
+          "$BUILD_TOOLS/aapt" dump badging release/Tidyvanta-release.apk > release/release-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='10' versionName='1.0.0'" release/release-badging.txt
+          grep -F "targetSdkVersion:'36'" release/release-badging.txt
+          grep -F "arm64-v8a" release/release-badging.txt
+          ! grep -F 'application-debuggable' release/release-badging.txt
+          python3 -m zipfile -t release/Tidyvanta-release.apk
+          (cd release && sha256sum Tidyvanta-release.apk > Tidyvanta-release.apk.sha256)
+          echo 'Production signature, package, version, alignment and ZIP integrity verified.'
+      - name: Publish immutable versioned candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release download "$RELEASE_TAG" --repo "$REPO" --pattern Tidyvanta-release.apk.sha256 --dir existing
+            cmp existing/Tidyvanta-release.apk.sha256 release/Tidyvanta-release.apk.sha256
+          else
+            gh release create "$RELEASE_TAG" release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Tidyvanta 1.0.0 (10) — signed production candidate' --notes 'Original ARM production package, signed with the owner release key; verified V2/V3 signature, package and ZIP alignment. Physical phone test and AppGallery acceptance remain pending. No advertising SDK integrated.'
+          fi
+          gh release view "$RELEASE_TAG" --repo "$REPO" --json url,assets
+          echo "[Download production APK](https://github.com/$REPO/releases/download/$RELEASE_TAG/Tidyvanta-release.apk)" >> "$GITHUB_STEP_SUMMARY"
