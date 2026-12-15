@@ -42,7 +42,7 @@ jobs:
           sha="$(jq -r .head_sha run.json)"
           [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
           echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
-          gh run download "$SOURCE_RUN" --repo "$REPO" --name Tidyvanta-Android --dir incoming/android
+          gh run download "$SOURCE_RUN" --repo "$REPO" --name Tidyvanta-Android-QA-x86-emulator-only --dir incoming/android
           gh run download "$SOURCE_RUN" --repo "$REPO" --name Tidyvanta-UI-screenshots --dir incoming/screens
       - name: Verify and package public test assets
         shell: bash
@@ -96,7 +96,7 @@ jobs:
           if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
             gh release view "$tag" --repo "$REPO" --json isPrerelease,tagName,assets | jq -e '.isPrerelease and ([.assets[].name] | index("Tidyvanta-test.apk") != null and index("Tidyvanta-screenshots.zip") != null)' >/dev/null
           else
-            gh release create "$tag" delivery/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title "Tidyvanta test build $SOURCE_RUN" --notes "Automated test APK and actual rendered screenshots from successful Android run $SOURCE_RUN. Debug-signed for testing only; not approved for store publication. Device testing still required."
+            gh release create "$tag" delivery/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title "Tidyvanta test build $SOURCE_RUN" --notes "Automated test APK and actual rendered screenshots from successful Android run $SOURCE_RUN. Debug-signed x86_64 emulator-only APK, not for ARM phones or stores. Device testing still required."
           fi
           gh release view "$tag" --repo "$REPO" --json url,assets
           echo "### Direct test downloads" >> "$GITHUB_STEP_SUMMARY"

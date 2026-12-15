@@ -159,11 +159,10 @@ jobs:
           replacements = {
               'package/unique_name="com.mhmmad.tidyvanta"': 'package/unique_name="com.mhmmad.tidyvanta.qa"',
               'package/name="Tidyvanta"': 'package/name="Tidyvanta QA"',
-              'architectures/x86_64=false': 'architectures/x86_64=true',
               'architectures/arm64-v8a=true': 'architectures/arm64-v8a=false',
               'architectures/armeabi-v7a=true': 'architectures/armeabi-v7a=false',
-              'version/code=16': 'version/code=17',
-              'version/name="1.0.2"': 'version/name="1.0.2-qa"',
+              'version/code=18': 'version/code=19',
+              'version/name="1.0.3"': 'version/name="1.0.3-qa"',
           }
           for old, new in replacements.items():
               assert old in s, old
@@ -260,9 +259,10 @@ jobs:
           "$bt/zipalign" -P 16 -f 4 "$RUNNER_TEMP/Tidyvanta-unsigned-raw.apk" offline-release/Tidyvanta-UNSIGNED.apk
           "$bt/zipalign" -c -P 16 4 offline-release/Tidyvanta-UNSIGNED.apk
           "$bt/aapt" dump badging offline-release/Tidyvanta-UNSIGNED.apk > offline-release/unsigned-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='16' versionName='1.0.2'" offline-release/unsigned-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='18' versionName='1.0.3'" offline-release/unsigned-badging.txt
           grep -F "targetSdkVersion:'36'" offline-release/unsigned-badging.txt
           grep -F "arm64-v8a" offline-release/unsigned-badging.txt
+          grep -F "x86_64" offline-release/unsigned-badging.txt
           ! grep -F 'application-debuggable' offline-release/unsigned-badging.txt
           if "$bt/apksigner" verify offline-release/Tidyvanta-UNSIGNED.apk; then echo "Unexpected signature"; exit 1; fi
           python3 - <<'PY'
@@ -272,7 +272,7 @@ jobs:
               assert len(z.namelist()) == len(set(z.namelist()))
               assert "lib/arm64-v8a/libgodot_android.so" in z.namelist()
               assert "lib/armeabi-v7a/libgodot_android.so" in z.namelist()
-              assert "lib/x86_64/libgodot_android.so" not in z.namelist()
+              assert "lib/x86_64/libgodot_android.so" in z.namelist()
           PY
           python3 tools/verify_ads_apk.py offline-release/Tidyvanta-UNSIGNED.apk
           python3 tools/apk_size_audit.py offline-release/Tidyvanta-UNSIGNED.apk offline-release/size-audit.json --limit-mb 350 --target-min-mb 300
@@ -308,7 +308,7 @@ jobs:
           test -s build/Tidyvanta-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs build/Tidyvanta-release.apk | tee build/release-certificate.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/Tidyvanta-release.apk > build/release-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='16' versionName='1.0.2'" build/release-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='18' versionName='1.0.3'" build/release-badging.txt
           grep -F "targetSdkVersion:'36'" build/release-badging.txt
           grep -F "arm64-v8a" build/release-badging.txt
           ! grep -F 'application-debuggable' build/release-badging.txt

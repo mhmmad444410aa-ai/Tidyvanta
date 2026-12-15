@@ -7,24 +7,24 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: 'Successful 1.0.2 Android build run ID'
+        description: 'Successful 1.0.3 Android build run ID'
         required: true
 permissions:
   actions: read
   contents: write
 concurrency:
-  group: tidyvanta-production-1.0.2-16
+  group: tidyvanta-production-1.0.3-18
   cancel-in-progress: false
 jobs:
   sign:
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
-      RELEASE_TAG: production-1.0.2-build-16
+      RELEASE_TAG: production-1.0.3-build-18
     steps:
       - uses: actions/setup-java@v4
         with:
@@ -75,9 +75,9 @@ jobs:
           unset KEYSTORE_B64
           mkdir -p release
           "$BUILD_TOOLS/zipalign" -c -P 16 4 input/Tidyvanta-UNSIGNED.apk
-          java -jar input/apksigner.jar sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out release/Tidyvanta-release.apk input/Tidyvanta-UNSIGNED.apk
+          "$BUILD_TOOLS/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out release/Tidyvanta-release.apk input/Tidyvanta-UNSIGNED.apk
           unset KEY_PASSWORD
-          java -jar input/apksigner.jar verify --verbose --print-certs release/Tidyvanta-release.apk > "$RUNNER_TEMP/verification.txt"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs release/Tidyvanta-release.apk > "$RUNNER_TEMP/verification.txt"
           actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/verification.txt")"
           expected="$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr 'A-F' 'a-f')"
           [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]]
@@ -86,9 +86,11 @@ jobs:
           cp "$RUNNER_TEMP/verification.txt" release/release-certificate.txt
           "$BUILD_TOOLS/zipalign" -c -P 16 4 release/Tidyvanta-release.apk
           "$BUILD_TOOLS/aapt" dump badging release/Tidyvanta-release.apk > release/release-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='16' versionName='1.0.2'" release/release-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='18' versionName='1.0.3'" release/release-badging.txt
           grep -F "targetSdkVersion:'36'" release/release-badging.txt
           grep -F "arm64-v8a" release/release-badging.txt
+          grep -F "x86_64" release/release-badging.txt
+          grep -F "armeabi-v7a" release/release-badging.txt
           ! grep -F 'application-debuggable' release/release-badging.txt
           "$BUILD_TOOLS/aapt" dump xmltree release/Tidyvanta-release.apk AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -F 'org.godotengine.plugin.v2.TidyvantaAds' "$RUNNER_TEMP/manifest.txt"
@@ -100,6 +102,60 @@ jobs:
           cp input/size-audit.json release/size-audit.json
           (cd release && sha256sum Tidyvanta-release.apk > Tidyvanta-release.apk.sha256)
           echo 'Production signature, package, version, alignment and ZIP integrity verified.'
+      - name: Verify packaged native libraries and manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import struct, zipfile
+          with zipfile.ZipFile('release/Tidyvanta-release.apk') as z, open('release/Tidyvanta-release.apk','rb') as raw:
+              for abi,machine in [('arm64-v8a',183),('armeabi-v7a',40),('x86_64',62)]:
+                  name=f'lib/{abi}/libgodot_android.so'
+                  info=z.getinfo(name)
+                  assert info.file_size>1000000, name
+                  with z.open(info) as stream:
+                      elf=stream.read(64)
+                  assert elf[:4]==b'\x7fELF' and struct.unpack_from('<H',elf,18)[0]==machine, name
+                  raw.seek(info.header_offset)
+                  h=raw.read(30)
+                  n,x=struct.unpack_from('<HH',h,26)
+                  off=info.header_offset+30+n+x
+                  assert info.compress_type==zipfile.ZIP_STORED and off%16384==0, (name,off)
+          print('Godot ELF ABI and 16 KB ZIP alignment verified for all three architectures')
+          PY
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install exact signed production APK and launch on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            set -e
+            mkdir -p production-test
+            adb install --no-incremental --no-streaming release/Tidyvanta-release.apk | tee production-test/install.txt
+            grep -Fx Success production-test/install.txt
+            adb shell pm path com.mhmmad.tidyvanta
+            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.mhmmad.tidyvanta | tee production-test/launch.txt
+            grep -F 'Status: ok' production-test/launch.txt
+            sleep 30
+            adb shell pidof com.mhmmad.tidyvanta
+            adb logcat -d -b crash > production-test/crash.txt
+            adb exec-out screencap -p > production-test/screen.png
+            sha256sum release/Tidyvanta-release.apk > production-test/tested-apk.sha256
+      - name: Upload signed APK install diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tidyvanta-signed-install-diagnostics
+          path: production-test/
+          if-no-files-found: ignore
       - name: Publish immutable versioned candidate
         shell: bash
         run: |
@@ -108,7 +164,7 @@ jobs:
             gh release download "$RELEASE_TAG" --repo "$REPO" --pattern Tidyvanta-release.apk.sha256 --dir existing
             cmp existing/Tidyvanta-release.apk.sha256 release/Tidyvanta-release.apk.sha256
           else
-            gh release create "$RELEASE_TAG" release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Tidyvanta 1.0.2 (16) — signed production candidate' --notes 'Original ARM production package, signed with the owner release key; verified V2/V3 signature, package and ZIP alignment. Physical phone test and AppGallery acceptance remain pending. ARM64 and ARMv7; includes non-personalised Petal Ads automatically where permitted, regional privacy consent only when needed; real-device advertising and store approval still pending.'
+            gh release create "$RELEASE_TAG" release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Tidyvanta 1.0.3 (18) — signed production candidate' --notes 'Original ARM production package, signed with the owner release key; verified V2/V3 signature, package and ZIP alignment. Physical phone test and AppGallery acceptance remain pending. ARM64, ARMv7 and x86_64; exact signed APK installed and launched on Android 15 x86_64 emulator before publication; includes non-personalised Petal Ads automatically where permitted, regional privacy consent only when needed; real-device advertising and store approval still pending.'
           fi
           gh release view "$RELEASE_TAG" --repo "$REPO" --json url,assets
           echo "[Download production APK](https://github.com/$REPO/releases/download/$RELEASE_TAG/Tidyvanta-release.apk)" >> "$GITHUB_STEP_SUMMARY"
