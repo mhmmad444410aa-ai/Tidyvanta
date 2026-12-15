@@ -24,7 +24,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
-      RELEASE_TAG: production-1.0.1-build-12
+      RELEASE_TAG: production-1.0.1-build-14
     steps:
       - uses: actions/setup-java@v4
         with:
@@ -39,7 +39,7 @@ jobs:
           sha="$(jq -r .head_sha run.json)"
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
-          gh run download "$SOURCE_RUN" --repo "$REPO" --name Tidyvanta-Ads-signing-input --dir input
+          gh run download "$SOURCE_RUN" --repo "$REPO" --name Tidyvanta-Ads-play-signing-input --dir input
           (cd input && sha256sum -c SHA256SUMS)
           test -s input/Tidyvanta-UNSIGNED.apk
           test -s input/apksigner.jar
@@ -86,7 +86,7 @@ jobs:
           cp "$RUNNER_TEMP/verification.txt" release/release-certificate.txt
           "$BUILD_TOOLS/zipalign" -c -P 16 4 release/Tidyvanta-release.apk
           "$BUILD_TOOLS/aapt" dump badging release/Tidyvanta-release.apk > release/release-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='12' versionName='1.0.1'" release/release-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='14' versionName='1.0.1'" release/release-badging.txt
           grep -F "targetSdkVersion:'36'" release/release-badging.txt
           grep -F "arm64-v8a" release/release-badging.txt
           ! grep -F 'application-debuggable' release/release-badging.txt
@@ -103,7 +103,7 @@ jobs:
             gh release download "$RELEASE_TAG" --repo "$REPO" --pattern Tidyvanta-release.apk.sha256 --dir existing
             cmp existing/Tidyvanta-release.apk.sha256 release/Tidyvanta-release.apk.sha256
           else
-            gh release create "$RELEASE_TAG" release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Tidyvanta 1.0.1 (12) — signed production candidate' --notes 'Original ARM production package, signed with the owner release key; verified V2/V3 signature, package and ZIP alignment. Physical phone test and AppGallery acceptance remain pending. Includes native Petal Ads with non-personalised requests after adult consent; real-device advertising and store approval still pending.'
+            gh release create "$RELEASE_TAG" release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title 'Tidyvanta 1.0.1 (14) — signed production candidate' --notes 'Original ARM production package, signed with the owner release key; verified V2/V3 signature, package and ZIP alignment. Physical phone test and AppGallery acceptance remain pending. Includes native Petal Ads with non-personalised requests after adult consent; real-device advertising and store approval still pending.'
           fi
           gh release view "$RELEASE_TAG" --repo "$REPO" --json url,assets
           echo "[Download production APK](https://github.com/$REPO/releases/download/$RELEASE_TAG/Tidyvanta-release.apk)" >> "$GITHUB_STEP_SUMMARY"

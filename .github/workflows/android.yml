@@ -160,7 +160,7 @@ jobs:
               'package/unique_name="com.mhmmad.tidyvanta"': 'package/unique_name="com.mhmmad.tidyvanta.qa"',
               'package/name="Tidyvanta"': 'package/name="Tidyvanta QA"',
               'architectures/x86_64=false': 'architectures/x86_64=true',
-              'version/code=12': 'version/code=13',
+              'version/code=14': 'version/code=15',
               'version/name="1.0.1"': 'version/name="1.0.1-qa"',
           }
           for old, new in replacements.items():
@@ -257,7 +257,7 @@ jobs:
           "$bt/zipalign" -P 16 -f 4 "$RUNNER_TEMP/Tidyvanta-unsigned-raw.apk" offline-release/Tidyvanta-UNSIGNED.apk
           "$bt/zipalign" -c -P 16 4 offline-release/Tidyvanta-UNSIGNED.apk
           "$bt/aapt" dump badging offline-release/Tidyvanta-UNSIGNED.apk > offline-release/unsigned-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='12' versionName='1.0.1'" offline-release/unsigned-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='14' versionName='1.0.1'" offline-release/unsigned-badging.txt
           grep -F "targetSdkVersion:'36'" offline-release/unsigned-badging.txt
           grep -F "arm64-v8a" offline-release/unsigned-badging.txt
           ! grep -F 'application-debuggable' offline-release/unsigned-badging.txt
@@ -279,7 +279,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' || !inputs.production_release
         with:
-          name: Tidyvanta-Ads-signing-input
+          name: Tidyvanta-Ads-play-signing-input
           path: offline-release/
           if-no-files-found: error
       - name: Production signing (explicit manual request only)
@@ -304,7 +304,7 @@ jobs:
           test -s build/Tidyvanta-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs build/Tidyvanta-release.apk | tee build/release-certificate.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/Tidyvanta-release.apk > build/release-badging.txt
-          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='12' versionName='1.0.1'" build/release-badging.txt
+          grep -F "package: name='com.mhmmad.tidyvanta' versionCode='14' versionName='1.0.1'" build/release-badging.txt
           grep -F "targetSdkVersion:'36'" build/release-badging.txt
           grep -F "arm64-v8a" build/release-badging.txt
           ! grep -F 'application-debuggable' build/release-badging.txt

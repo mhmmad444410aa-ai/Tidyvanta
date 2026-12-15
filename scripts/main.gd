@@ -197,6 +197,9 @@ func layout_ui() -> void:
 	ui.size = design
 	ui.position = (get_viewport().get_visible_rect().size - design) * 0.5
 	if mode == "play" or mode == "win":
+		if is_instance_valid(play_tray):
+			var bottom := 1272.0 if mode=="play" else 1264.0
+			play_tray.position.y = bottom+extra_height()*0.5-play_tray.size.y-ad_banner_reserve()
 		finish_play_layout.call_deferred()
 
 # The board is framed in the actual space between the two HUD panels.
@@ -996,6 +999,13 @@ func play_control(parent: Control, rect: Rect2, title: String, action: Callable,
 
 # Allocate spare portrait height to larger real item previews instead of clipping
 # the width-limited 3D board. Keep the original compact geometry on 16:9 screens.
+func ad_banner_reserve() -> float:
+	if not is_instance_valid(ads_bridge): return 0.0
+	var banner_px := float(ads_bridge.call("bannerHeightPx"))
+	var window_height := float(DisplayServer.window_get_size().y)
+	if banner_px <= 0.0 or window_height <= 0.0: return 0.0
+	return ceilf(banner_px * get_viewport().get_visible_rect().size.y / window_height)
+
 func play_ui_metrics() -> Vector3:
 	var extra := extra_height()
 	var rows := 1 if board.level.items.size()<=4 else 2
@@ -1045,7 +1055,8 @@ func start_level(idx: int) -> void:
 		var room_caption := text_at(play_header,str(room_name[board.level.theme]),Rect2(184,96,472,metrics.x-101),21,CREAM)
 		room_caption.name = "PlayRoomCaption"
 	var tray_height := metrics.y
-	play_tray = plate(ui,Rect2(16,1272.0+extra_height()*0.5-tray_height,688,tray_height))
+	var ad_reserve := ad_banner_reserve()
+	play_tray = plate(ui,Rect2(16,1272.0+extra_height()*0.5-tray_height-ad_reserve,688,tray_height))
 	play_tray.name = "PlayTray"
 	play_tray.add_theme_stylebox_override("panel",play_skin("panel"))
 	status = text_at(play_tray,t(6),Rect2(14,2,660,30),22,CREAM)
@@ -1061,6 +1072,7 @@ func start_level(idx: int) -> void:
 	play_control(play_tray,Rect2(462,bottom_y,213,68),t(17),show_hint,"hint")
 	status.text = t(6)+"  ·  "+sw(8)+": "+str(hints_left)
 	refresh_inventory()
+	if ad_reserve > 0.0: ads_bridge.call("showBanner",true)
 	fit_play_area.call_deferred()
 	finish_play_layout.call_deferred()
 	reveal_screen(true)
@@ -1738,12 +1750,8 @@ func win() -> void:
 	ui.add_child(celebration)
 	celebration.position = Vector2(360,290)
 	if not reduced_motion: motion_confetti.burst(celebration)
-	var ad_reserve := 0.0
+	var ad_reserve := ad_banner_reserve()
 	if is_instance_valid(ads_bridge):
-		var banner_px := float(ads_bridge.call("bannerHeightPx"))
-		var window_height := float(DisplayServer.window_get_size().y)
-		if banner_px > 0.0 and window_height > 0.0:
-			ad_reserve = ceilf(banner_px * get_viewport().get_visible_rect().size.y / window_height)
 		ads_bridge.call("stageCompleted")
 		if ad_reserve > 0.0: ads_bridge.call("showBanner",true)
 	play_tray = plate(ui,Rect2(18,961+extra_height()*0.5-ad_reserve,684,303))

@@ -1,6 +1,6 @@
 # 1.0.1 advertising integration
 - Petal Ads Prime 3.4.91.300. Production slots: banner g7q84pmqjd; interstitial b7q8wktp6q. QA package selects Huawei test IDs.
-- Banner is a native 320×50 dp view only on completed-stage screen, with reserved game space. Hidden on navigation/background. Interstitial only on Next after at least three completed stages and 120 seconds, if already loaded; no wait for unavailable inventory.
+- Banner is a native 320×50 dp view on active gameplay and completed-stage screens, with reserved game space. Hidden on navigation/background. Interstitial only on Next after at least three completed stages and 120 seconds, if already loaded; no wait for unavailable inventory.
 - Requests are non-personalised, no requested location, adult opt-in required. Declining/withdrawing leaves the complete game available. Adult-only ads are a conservative design decision; confirm actual store age rating, local consent requirements, Huawei child/audience settings, SDK automatic startup behaviour, privacy declarations, ad categories and content before distribution.
 - GitHub checks SDK classes, placement IDs, manifest registration, package, ZIP, alignment, signing identity and emulator startup. Real Huawei phone testing and live ad delivery/approval are separate; never click production ads as a test.
 - Update external privacy policy and store disclosures before submitting. No music added to the game; ad creative content controlled by network and publisher console, not guaranteed silent.
